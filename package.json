@@ -1,0 +1,15 @@
+{
+  "name": "mis-apps",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n goalvision,admin -c green,cyan \"npm run dev -w @mis-apps/goalvision\" \"npm run dev -w @mis-apps/admin\"",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

@@ -1,0 +1,230 @@
+// Motor de probabilidades: Poisson bivariante con corrección Dixon-Coles para goles,
+// Poisson para córners y tarjetas, y ajuste en vivo por tiempo restante.
+import type { Analysis, MatchDetail, Recent, Season, TeamProfile } from '../api';
+
+const fact = (n: number) => { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; };
+export const pois = (k: number, l: number) => (Math.exp(-l) * l ** k) / fact(k);
+export const poisCdf = (k: number, l: number) => { let s = 0; for (let i = 0; i <= k; i++) s += pois(i, l); return s; };
+/** P(X > line) para línea x.5 */
+export const over = (line: number, l: number) => 1 - poisCdf(Math.floor(line), l);
+
+const avg = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => typeof x === 'number' && !Number.isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const blend = (a: number | null, b: number | null, wa: number) => (a == null ? b : b == null ? a : a * wa + b * (1 - wa));
+
+export type Markets = {
+  lambdaHome: number; lambdaAway: number; matrix: number[][];
+  p1: number; pX: number; p2: number; dc1X: number; dc12: number; dcX2: number;
+  overs: { line: number; over: number; under: number }[]; btts: number;
+  homeOver: { line: number; over: number }[]; awayOver: { line: number; over: number }[];
+  topScores: { h: number; a: number; p: number }[]; cleanHome: number; cleanAway: number;
+  ahHomeMinus1: number; ahAwayPlus1: number; winToNilHome: number; winToNilAway: number;
+  corners: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[] } | null;
+  cards: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[] } | null;
+  fouls: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[]; home: { line: number; over: number }[]; away: { line: number; over: number }[] } | null;
+  live: boolean; minuteLeft: number;
+};
+
+function leagueGoalAvg(a: Analysis) {
+  const s = a.standings;
+  const gf = s.reduce((x, r) => x + r.gf, 0), pl = s.reduce((x, r) => x + r.played, 0);
+  return pl > 20 ? gf / pl : 1.35; // goles por equipo y partido
+}
+
+function recentRates(t: TeamProfile) {
+  const r = t.recent;
+  return {
+    gf: avg(r.map((x) => x.gf)), ga: avg(r.map((x) => x.ga)), xg: avg(r.map((x) => x.xg)),
+    corners: avg(r.map((x) => x.corners)), cornersAg: avg(r.map((x) => x.cornersAgainst)),
+    yellow: avg(r.map((x) => x.yellow)), oppYellow: avg(r.map((x) => x.oppYellow)),
+    fouls: avg(r.map((x) => x.fouls)), foulsDrawn: avg(r.map((x) => x.foulsDrawn ?? null)),
+  };
+}
+
+export function expectedGoals(a: Analysis) {
+  const L = leagueGoalAvg(a);
+  const muH = L * 1.12, muA = L * 0.88;
+  const hs = a.home.season, as = a.away.season;
+  const rh = recentRates(a.home), ra = recentRates(a.away);
+  const shrink = (v: number | undefined, n: number, prior: number) => (v == null || !n ? prior : (v * n + prior * 4) / (n + 4));
+  const hAtt = shrink(hs?.gfAvgHome, hs?.playedHome || 0, muH), hDef = shrink(hs?.gaAvgHome, hs?.playedHome || 0, muA);
+  const aAtt = shrink(as?.gfAvgAway, as?.playedAway || 0, muA), aDef = shrink(as?.gaAvgAway, as?.playedAway || 0, muH);
+  let lh = (hAtt * aDef) / muH, la = (aAtt * hDef) / muA;
+  const rlh = rh.gf != null && ra.ga != null ? (blend(rh.xg, rh.gf, 0.5)! + ra.ga) / 2 : null;
+  const rla = ra.gf != null && rh.ga != null ? (blend(ra.xg, ra.gf, 0.5)! + rh.ga) / 2 : null;
+  lh = blend(lh, rlh, 0.72)!; la = blend(la, rla, 0.72)!;
+  return { lh: Math.max(0.15, Math.min(4.5, lh)), la: Math.max(0.1, Math.min(4, la)) };
+}
+
+function dcTau(h: number, a: number, lh: number, la: number, rho: number) {
+  if (h === 0 && a === 0) return 1 - lh * la * rho;
+  if (h === 0 && a === 1) return 1 + lh * rho;
+  if (h === 1 && a === 0) return 1 + la * rho;
+  if (h === 1 && a === 1) return 1 - rho;
+  return 1;
+}
+
+export function buildMarkets(a: Analysis, m?: MatchDetail): Markets {
+  let { lh, la } = expectedGoals(a);
+  const st = m?.fixture.status;
+  const live = !!st?.live;
+  const elapsed = live ? Math.min(90, st?.elapsed || 0) : 0;
+  const minuteLeft = live ? Math.max(1, 92 - elapsed) : 90;
+  const cur = live ? { h: m!.fixture.goals.home || 0, a: m!.fixture.goals.away || 0 } : { h: 0, a: 0 };
+  const scale = minuteLeft / 92;
+  const rlh = live ? lh * scale : lh, rla = live ? la * scale : la;
+
+  const N = 10, rho = live ? 0 : -0.06;
+  const mx: number[][] = Array.from({ length: N + 1 }, () => Array(N + 1).fill(0));
+  let tot = 0;
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    const p = pois(i, rlh) * pois(j, rla) * dcTau(i, j, rlh, rla, rho);
+    mx[i][j] = Math.max(0, p); tot += mx[i][j];
+  }
+  // matriz de resultado FINAL (marcador actual + goles restantes)
+  const fin: number[][] = Array.from({ length: N + 1 }, () => Array(N + 1).fill(0));
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    const fh = Math.min(N, i + cur.h), fa = Math.min(N, j + cur.a);
+    fin[fh][fa] += mx[i][j] / tot;
+  }
+  let p1 = 0, pX = 0, p2 = 0, btts = 0, ah1 = 0, ahA1 = 0, wtnH = 0, wtnA = 0, csH = 0, csA = 0;
+  const goalsDist = Array(2 * N + 1).fill(0), hd = Array(N + 1).fill(0), ad = Array(N + 1).fill(0);
+  const scores: { h: number; a: number; p: number }[] = [];
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    const p = fin[i][j];
+    if (i > j) p1 += p; else if (i === j) pX += p; else p2 += p;
+    if (i > 0 && j > 0) btts += p;
+    if (i - j >= 2) ah1 += p; // -1 hándicap: gana por 2+
+    if (i > j && j === 0) wtnH += p;
+    if (j > i && i === 0) wtnA += p;
+    if (j === 0) csH += p; if (i === 0) csA += p;
+    goalsDist[i + j] += p; hd[i] += p; ad[j] += p;
+    scores.push({ h: i, a: j, p });
+  }
+  ahA1 = 1 - ah1; // visitante +1 (europeo): no pierde por 2 o más
+  const cum = (d: number[], line: number) => d.reduce((s, p, k) => (k > line ? s + p : s), 0);
+  const overs = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map((line) => { const o = cum(goalsDist, line); return { line, over: o, under: 1 - o }; });
+
+  // Córners
+  const rh = recentRates(a.home), ra = recentRates(a.away);
+  let corners: Markets['corners'] = null;
+  if (rh.corners != null && ra.corners != null) {
+    const eh = blend(rh.corners, ra.cornersAg, 0.55)! * 1.04, ea = blend(ra.corners, rh.cornersAg, 0.55)! * 0.96;
+    const curC = live && m ? (m.statistics.reduce((s, t) => s + (t.stats['Corner Kicks'] || 0), 0)) : 0;
+    const total = curC + (eh + ea) * (live ? scale : 1);
+    const lam = (eh + ea) * (live ? scale : 1);
+    corners = { expHome: eh, expAway: ea, total, lines: [6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5].map((line) => ({ line, over: line < curC ? 1 : over(line - curC, lam) })) };
+  }
+  // Tarjetas (amarillas)
+  let cards: Markets['cards'] = null;
+  const sy = (s: Season | null) => (s && s.played ? s.yellowAvg : null);
+  const yh = blend(sy(a.home.season), rh.yellow, 0.6), ya = blend(sy(a.away.season), ra.yellow, 0.6);
+  if (yh != null && ya != null) {
+    // las tarjetas suben en partidos igualados (derbi factor ligero)
+    const tight = 1 + Math.max(0, 0.12 - Math.abs(p1 - p2) * 0.2);
+    const eh = yh * tight, ea = ya * 1.05 * tight;
+    const curY = live && m ? m.events.filter((e) => e.type === 'Card').length : 0;
+    // ~62% de las amarillas llegan en la 2ª parte → peso temporal no lineal
+    const remFrac = live ? Math.min(1, (minuteLeft / 92) ** 0.8) : 1;
+    const lam = (eh + ea) * remFrac;
+    cards = { expHome: eh, expAway: ea, total: curY + lam, lines: [1.5, 2.5, 3.5, 4.5, 5.5, 6.5].map((line) => ({ line, over: line < curY ? 1 : over(line - curY, lam) })) };
+  }
+  // Faltas: lo que comete cada equipo mezclado con lo que suele provocar el rival
+  let fouls: Markets['fouls'] = null;
+  const fdH = a.home.season?.fd, fdA = a.away.season?.fd;
+  const hCommit = blend(fdH?.fouls ?? null, rh.fouls, 0.5), aCommit = blend(fdA?.fouls ?? null, ra.fouls, 0.5);
+  const hDrawn = blend(fdH?.foulsAgainst ?? null, rh.foulsDrawn, 0.5), aDrawn = blend(fdA?.foulsAgainst ?? null, ra.foulsDrawn, 0.5);
+  if (hCommit != null && aCommit != null) {
+    const eh = blend(hCommit, aDrawn, 0.6)!, ea = blend(aCommit, hDrawn, 0.6)!;
+    const curH = live && m ? m.statistics.find((t) => t.teamId === m.fixture.home.id)?.stats.Fouls || 0 : 0;
+    const curA = live && m ? m.statistics.find((t) => t.teamId === m.fixture.away.id)?.stats.Fouls || 0 : 0;
+    const k = live ? scale : 1;
+    const ln = (base: number, cur: number, lines: number[]) => lines.map((line) => ({ line, over: line < cur ? 1 : over(line - cur, base * k) }));
+    fouls = { expHome: eh, expAway: ea, total: curH + curA + (eh + ea) * k, lines: ln(eh + ea, curH + curA, [19.5, 21.5, 23.5, 25.5, 27.5]), home: ln(eh, curH, [9.5, 10.5, 11.5, 12.5, 13.5]), away: ln(ea, curA, [9.5, 10.5, 11.5, 12.5, 13.5]) };
+  }
+  scores.sort((x, y) => y.p - x.p);
+  return {
+    lambdaHome: lh, lambdaAway: la, matrix: fin, p1, pX, p2, dc1X: p1 + pX, dc12: p1 + p2, dcX2: pX + p2,
+    overs, btts, homeOver: [0.5, 1.5, 2.5].map((line) => ({ line, over: cum(hd, line) })), awayOver: [0.5, 1.5, 2.5].map((line) => ({ line, over: cum(ad, line) })),
+    topScores: scores.slice(0, 9), cleanHome: csH, cleanAway: csA, ahHomeMinus1: ah1, ahAwayPlus1: ahA1, winToNilHome: wtnH, winToNilAway: wtnA,
+    corners, cards, fouls, live, minuteLeft,
+  };
+}
+
+export const fairOdd = (p: number) => (p <= 0.001 ? '—' : (1 / p).toFixed(2));
+export const pct = (p: number, d = 0) => `${(p * 100).toFixed(d)}%`;
+
+// ---------- Insights automáticos ----------
+export type Insight = { tone: 'good' | 'warn' | 'info'; icon: string; title: string; text: string; weight: number };
+
+const count = (r: Recent[], f: (x: Recent) => boolean) => r.filter(f).length;
+
+export function insights(a: Analysis, mk: Markets): Insight[] {
+  const out: Insight[] = [];
+  const H = a.home.team.name, A = a.away.team.name;
+  for (const [t, name] of [[a.home, H], [a.away, A]] as const) {
+    const r = t.recent; if (!r.length) continue;
+    const o25 = count(r, (x) => x.gf + x.ga > 2.5), btts = count(r, (x) => x.gf > 0 && x.ga > 0), wins = count(r, (x) => x.gf > x.ga), lose = count(r, (x) => x.gf < x.ga);
+    if (o25 >= Math.ceil(r.length * 0.66)) out.push({ tone: 'good', icon: 'flame', title: `Over 2.5 en ${o25}/${r.length}`, text: `Los últimos partidos de ${name} superan los 2.5 goles con frecuencia.`, weight: o25 / r.length });
+    if (o25 <= Math.floor(r.length * 0.33)) out.push({ tone: 'info', icon: 'shield', title: `Under 2.5 en ${r.length - o25}/${r.length}`, text: `${name} juega partidos cerrados últimamente.`, weight: (r.length - o25) / r.length });
+    if (btts >= Math.ceil(r.length * 0.66)) out.push({ tone: 'good', icon: 'swap', title: `Ambos marcan ${btts}/${r.length}`, text: `En los partidos recientes de ${name} suelen marcar los dos equipos.`, weight: btts / r.length });
+    if (wins >= r.length - 1) out.push({ tone: 'good', icon: 'trend', title: `${name} en racha`, text: `${wins} victorias en los últimos ${r.length}.`, weight: 0.9 });
+    if (lose >= r.length - 2 && lose >= 4) out.push({ tone: 'warn', icon: 'down', title: `${name} en mala dinámica`, text: `${lose} derrotas en los últimos ${r.length}.`, weight: 0.8 });
+    const s = t.season;
+    if (s) {
+      const late = (s.goalsForMinute['76-90']?.pct || 0); if (late >= 25) out.push({ tone: 'info', icon: 'clock', title: `${late.toFixed(0)}% de sus goles entre 76'-90'`, text: `${name} es peligroso en el tramo final.`, weight: late / 100 + 0.3 });
+      const lateAg = (s.goalsAgainstMinute['76-90']?.pct || 0); if (lateAg >= 25) out.push({ tone: 'warn', icon: 'clock', title: `Encaja el ${lateAg.toFixed(0)}% al final`, text: `${name} concede mucho entre el 76' y el 90'.`, weight: lateAg / 100 + 0.3 });
+      const yLate = (s.yellowMinute['76-90']?.pct || 0) + (s.yellowMinute['91-105']?.pct || 0); if (yLate >= 35) out.push({ tone: 'info', icon: 'card', title: `${yLate.toFixed(0)}% de amarillas desde el 76'`, text: `${name} acumula tarjetas en el final de los partidos.`, weight: yLate / 100 });
+      const first = s.yellowMinute['0-15']?.pct || 0; if (first >= 12) out.push({ tone: 'info', icon: 'card', title: `Tarjeta temprana`, text: `${name} ve el ${first.toFixed(0)}% de sus amarillas antes del 15'.`, weight: 0.4 });
+      if (s.played && s.cleanSheets / s.played >= 0.4) out.push({ tone: 'good', icon: 'shield', title: `Portería a cero ${s.cleanSheets}/${s.played}`, text: `${name} deja la portería a cero en el ${Math.round((s.cleanSheets / s.played) * 100)}% de sus partidos.`, weight: s.cleanSheets / s.played });
+      if (s.played && s.failedToScore / s.played >= 0.35) out.push({ tone: 'warn', icon: 'ban', title: `Sin marcar ${s.failedToScore}/${s.played}`, text: `${name} se queda sin marcar a menudo.`, weight: s.failedToScore / s.played });
+    }
+  }
+  if (a.h2h.length >= 3) {
+    const g = a.h2h.filter((f) => f.goals.home != null);
+    const o = g.filter((f) => (f.goals.home! + f.goals.away!) > 2.5).length;
+    const b = g.filter((f) => f.goals.home! > 0 && f.goals.away! > 0).length;
+    out.push({ tone: 'info', icon: 'history', title: `H2H: Over 2.5 ${o}/${g.length} · BTTS ${b}/${g.length}`, text: `Media de ${(g.reduce((s, f) => s + f.goals.home! + f.goals.away!, 0) / g.length).toFixed(2)} goles en los enfrentamientos directos.`, weight: 0.5 });
+  }
+  if (mk.cards) out.push({ tone: mk.cards.total >= 4.8 ? 'warn' : 'info', icon: 'card', title: `${mk.cards.total.toFixed(1)} amarillas esperadas`, text: `Más de 3.5 tarjetas: ${pct(mk.cards.lines.find((l) => l.line === 3.5)!.over)} según el modelo.`, weight: 0.6 });
+  if (mk.fouls) out.push({ tone: 'info', icon: 'whistle', title: `${mk.fouls.total.toFixed(1)} faltas esperadas`, text: `${H} ${mk.fouls.expHome.toFixed(1)} · ${A} ${mk.fouls.expAway.toFixed(1)}. Más de 23.5: ${pct(mk.fouls.lines.find((l) => l.line === 23.5)!.over)}.`, weight: 0.52 });
+  const sq = a.squadStats;
+  if (sq) {
+    const per90 = (p: { foulsDrawn: number; minutes: number }) => (p.foulsDrawn / p.minutes) * 90;
+    const magnet = [...sq.home, ...sq.away].filter((p) => p.minutes >= 180).sort((x, y) => per90(y) - per90(x))[0];
+    if (magnet && per90(magnet) >= 2) out.push({ tone: 'info', icon: 'whistle', title: `${magnet.name}: imán de faltas`, text: `Recibe ${per90(magnet).toFixed(1)} faltas por 90' en sus últimos partidos.`, weight: 0.58 });
+  }
+  if (mk.corners) out.push({ tone: 'info', icon: 'flag', title: `${mk.corners.total.toFixed(1)} córners esperados`, text: `Más de 9.5 córners: ${pct(mk.corners.lines.find((l) => l.line === 9.5)!.over)} según el modelo.`, weight: 0.55 });
+  return out.sort((x, y) => y.weight - x.weight).slice(0, 10);
+}
+
+/** Mercados con mayor probabilidad del modelo (lista tipo "picks"). */
+export function topPicks(mk: Markets, H: string, A: string) {
+  const c: { label: string; p: number; group: string }[] = [
+    { group: '1X2', label: `Gana ${H}`, p: mk.p1 }, { group: '1X2', label: 'Empate', p: mk.pX }, { group: '1X2', label: `Gana ${A}`, p: mk.p2 },
+    { group: 'Doble op.', label: `${H} o empate`, p: mk.dc1X }, { group: 'Doble op.', label: `${A} o empate`, p: mk.dcX2 },
+    { group: 'Ambos marcan', label: 'Sí', p: mk.btts }, { group: 'Ambos marcan', label: 'No', p: 1 - mk.btts },
+    ...mk.overs.filter((o) => o.line >= 1.5 && o.line <= 3.5).flatMap((o) => [{ group: 'Goles', label: `Más de ${o.line}`, p: o.over }, { group: 'Goles', label: `Menos de ${o.line}`, p: o.under }]),
+    ...(mk.corners ? mk.corners.lines.filter((l) => l.line >= 7.5 && l.line <= 10.5).flatMap((l) => [{ group: 'Córners', label: `Más de ${l.line}`, p: l.over }, { group: 'Córners', label: `Menos de ${l.line}`, p: 1 - l.over }]) : []),
+    ...(mk.cards ? mk.cards.lines.filter((l) => l.line >= 2.5 && l.line <= 5.5).flatMap((l) => [{ group: 'Tarjetas', label: `Más de ${l.line}`, p: l.over }, { group: 'Tarjetas', label: `Menos de ${l.line}`, p: 1 - l.over }]) : []),
+  ];
+  // Puntuación: preferimos probabilidad alta pero penalizamos lo "obvio" (cuotas < 1.20 apenas pagan)
+  return c.filter((x) => x.p < 0.86 && x.p > 0.5).sort((x, y) => y.p - x.p).slice(0, 6);
+}
+
+/** Probabilidad de que un jugador marque / vea tarjeta a partir de sus ratios por 90'. */
+export function playerProps(perGame: { goals: number; minutes: number; yellow: number; shots: number; shotsOn: number; foulsCommitted?: number; foulsDrawn?: number }, expMinutes: number, teamGoalFactor: number) {
+  if (!perGame.minutes) return null;
+  const m = perGame.minutes;
+  const g = (perGame.goals / m) * expMinutes * teamGoalFactor;
+  const y = (perGame.yellow / m) * expMinutes;
+  return {
+    scorer: 1 - Math.exp(-g), card: 1 - Math.exp(-y),
+    shots90: (perGame.shots / m) * 90, sot90: (perGame.shotsOn / m) * 90, goals90: (perGame.goals / m) * 90,
+    sotOver05: 1 - Math.exp(-(perGame.shotsOn / m) * expMinutes),
+    fc90: ((perGame.foulsCommitted || 0) / m) * 90, fd90: ((perGame.foulsDrawn || 0) / m) * 90,
+    commit1: 1 - Math.exp(-((perGame.foulsCommitted || 0) / m) * expMinutes),
+    commit2: 1 - poisCdf(1, ((perGame.foulsCommitted || 0) / m) * expMinutes),
+    drawn1: 1 - Math.exp(-((perGame.foulsDrawn || 0) / m) * expMinutes),
+    drawn2: 1 - poisCdf(1, ((perGame.foulsDrawn || 0) / m) * expMinutes),
+  };
+}

@@ -1,0 +1,201 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Activity, CalendarDays, ListFilter, ChevronLeft, ChevronRight, Flame, Radio, Search, Star, Trophy, Zap } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { api, type Fixture } from '../api';
+import { useMeta } from '../App';
+import { Crest, Empty, LiveDot, Skeleton, StatusBadge, fmtTime, teamColor } from '../components/ui';
+import { useLocal } from '../lib/useLocal';
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+const REGION: Record<string, string> = { World: 'Internacional' };
+const FLAG: Record<string, string> = { Spain: '🇪🇸', England: '🏴', Italy: '🇮🇹', Germany: '🇩🇪', France: '🇫🇷', World: '🌍', Netherlands: '🇳🇱', Portugal: '🇵🇹', Belgium: '🇧🇪', Turkey: '🇹🇷', Scotland: '🏴', Austria: '🇦🇹', Switzerland: '🇨🇭', Greece: '🇬🇷', Denmark: '🇩🇰', Sweden: '🇸🇪', Norway: '🇳🇴', Poland: '🇵🇱', 'Czech-Republic': '🇨🇿', Romania: '🇷🇴', Croatia: '🇭🇷', Serbia: '🇷🇸', Ukraine: '🇺🇦', Hungary: '🇭🇺', Bulgaria: '🇧🇬', Russia: '🇷🇺', Brazil: '🇧🇷', Argentina: '🇦🇷', Mexico: '🇲🇽', USA: '🇺🇸', Colombia: '🇨🇴', Chile: '🇨🇱', Peru: '🇵🇪', Uruguay: '🇺🇾', Ecuador: '🇪🇨', 'Saudi-Arabia': '🇸🇦', Japan: '🇯🇵', 'South-Korea': '🇰🇷', China: '🇨🇳', Australia: '🇦🇺', Egypt: '🇪🇬', Morocco: '🇲🇦', 'South-Africa': '🇿🇦' };
+export const flagOf = (c: string) => FLAG[c] || '🏳️';
+
+type Filter = 'all' | 'live' | 'upcoming' | 'finished' | 'fav';
+
+export default function Home() {
+  const meta = useMeta();
+  const [sp, setSp] = useSearchParams();
+  const today = iso(new Date());
+  const date = sp.get('date') || today;
+  const [fixtures, setFixtures] = useState<Fixture[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [league, setLeague] = useState<number | null>(null);
+  const [q, setQ] = useState('');
+  const [drawer, setDrawer] = useState(false);
+  const [favLeagues, setFavLeagues] = useLocal<number[]>('gv.favLeagues', [140, 39, 2]);
+  const [favMatches, setFavMatches] = useLocal<(number | string)[]>('gv.favMatches', []);
+  const nav = useNavigate();
+
+  useEffect(() => {
+    let alive = true; setFixtures(null); setError(null);
+    const load = () => api.fixtures(date).then((f) => alive && setFixtures(f)).catch((e) => alive && setError(e.message));
+    load();
+    const t = date === today ? setInterval(load, 30000) : undefined;
+    return () => { alive = false; if (t) clearInterval(t); };
+  }, [date, today]);
+
+  const counts = useMemo(() => {
+    const m = new Map<number, number>(); fixtures?.forEach((f) => m.set(f.league.id, (m.get(f.league.id) || 0) + 1)); return m;
+  }, [fixtures]);
+
+  const visible = useMemo(() => {
+    if (!fixtures) return [];
+    const s = q.trim().toLowerCase();
+    return fixtures.filter((f) =>
+      (league == null || f.league.id === league) &&
+      (filter === 'all' || (filter === 'live' && f.status.live) || (filter === 'finished' && f.status.finished) || (filter === 'upcoming' && !f.status.live && !f.status.finished) || (filter === 'fav' && (favMatches.includes(f.id) || favLeagues.includes(f.league.id)))) &&
+      (!s || `${f.home.name} ${f.away.name} ${f.league.name} ${f.league.country}`.toLowerCase().includes(s)));
+  }, [fixtures, league, filter, q, favLeagues, favMatches]);
+
+  const groups = useMemo(() => {
+    const g = new Map<number, Fixture[]>();
+    visible.forEach((f) => { if (!g.has(f.league.id)) g.set(f.league.id, []); g.get(f.league.id)!.push(f); });
+    const arr = [...g.values()];
+    return arr.sort((a, b) => Number(favLeagues.includes(b[0].league.id)) - Number(favLeagues.includes(a[0].league.id)));
+  }, [visible, favLeagues]);
+
+  const liveList = fixtures?.filter((f) => f.status.live) || [];
+  const featured = useMemo(() => {
+    if (!fixtures?.length) return null;
+    const tier = (id: number) => meta?.leagues.find((l) => l.id === id)?.tier ?? 3;
+    const pool = [...fixtures].sort((a, b) => tier(a.league.id) - tier(b.league.id) || Number(b.status.live) - Number(a.status.live) || Number(a.status.finished) - Number(b.status.finished));
+    return pool[0];
+  }, [fixtures, meta]);
+
+  const days = Array.from({ length: 9 }, (_, i) => addDays(date, i - 4));
+  const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+
+  return (
+    <div className="home">
+      {/* Sidebar de ligas */}
+      {drawer && <div className="drawer-bg" onClick={() => setDrawer(false)} />}
+      <aside className={`sidebar ${drawer ? 'open' : ''}`} onClick={(e) => (e.target as HTMLElement).closest('.side-item') && setDrawer(false)}>
+        <div className="side-search"><Search size={15} /><input placeholder="Equipo, liga o país…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <button className={`side-item ${league == null ? 'active' : ''}`} onClick={() => setLeague(null)}>
+          <Trophy size={16} /><span>Todas las ligas</span><em>{fixtures?.length ?? '…'}</em>
+        </button>
+        {favLeagues.length > 0 && <div className="side-label">Favoritas</div>}
+        {meta?.leagues.filter((l) => favLeagues.includes(l.id)).map((l) => <LeagueBtn key={l.id} l={l} n={counts.get(l.id)} active={league === l.id} fav onClick={() => setLeague(l.id)} onFav={() => setFavLeagues(toggle(favLeagues, l.id))} />)}
+        <div className="side-label">Top 55 competiciones</div>
+        <div className="side-scroll">
+          {meta?.leagues.filter((l) => !favLeagues.includes(l.id)).sort((a, b) => Number(!!counts.get(b.id)) - Number(!!counts.get(a.id))).map((l) => (
+            <LeagueBtn key={l.id} l={l} n={counts.get(l.id)} active={league === l.id} onClick={() => setLeague(l.id)} onFav={() => setFavLeagues(toggle(favLeagues, l.id))} />
+          ))}
+        </div>
+      </aside>
+
+      {/* Centro */}
+      <main className="center">
+        <div className="datestrip">
+          <button className="ds-arrow" onClick={() => setSp({ date: addDays(date, -1) })}><ChevronLeft size={18} /></button>
+          {days.map((d) => {
+            const dd = new Date(`${d}T12:00:00`);
+            const label = d === today ? 'Hoy' : d === addDays(today, 1) ? 'Mañana' : d === addDays(today, -1) ? 'Ayer' : dd.toLocaleDateString('es-ES', { weekday: 'short' });
+            return <button key={d} className={`ds-day ${d === date ? 'on' : ''}`} onClick={() => setSp({ date: d })}><small>{label}</small><b>{dd.getDate()}</b><small>{dd.toLocaleDateString('es-ES', { month: 'short' })}</small></button>;
+          })}
+          <button className="ds-arrow" onClick={() => setSp({ date: addDays(date, 1) })}><ChevronRight size={18} /></button>
+          <label className="ds-cal"><CalendarDays size={16} /><input type="date" value={date} onChange={(e) => e.target.value && setSp({ date: e.target.value })} /></label>
+        </div>
+
+        {featured && <Featured f={featured} onOpen={() => nav(`/match/${featured.id}`)} />}
+
+        <div className="filters">
+          <button className="chip only-m" onClick={() => setDrawer(true)}><ListFilter size={14} />{league == null ? 'Ligas' : meta?.leagues.find((l) => l.id === league)?.name}</button>
+          {([['all', 'Todos', null], ['live', 'En vivo', <Radio size={14} key="r" />], ['upcoming', 'Próximos', null], ['finished', 'Finalizados', null], ['fav', 'Favoritos', <Star size={14} key="s" />]] as const).map(([k, label, icon]) => (
+            <button key={k} className={`chip ${filter === k ? 'on' : ''} ${k === 'live' ? 'chip-live' : ''}`} onClick={() => setFilter(k as Filter)}>{icon}{label}{k === 'live' && liveList.length > 0 && <em>{liveList.length}</em>}</button>
+          ))}
+        </div>
+
+        {error && <Empty>⚠️ {error}</Empty>}
+        {!fixtures && !error && <>{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={150} />)}</>}
+        {fixtures && groups.length === 0 && <Empty>No hay partidos con estos filtros.</Empty>}
+
+        {groups.map((g, gi) => (
+          <motion.section key={g[0].league.id} className="lg-group" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(gi * 0.03, 0.3) }}>
+            <header className="lg-head">
+              {g[0].league.logo ? <img src={g[0].league.logo} alt="" className="lg-logo" /> : <span className="lg-flag">{flagOf(g[0].league.country)}</span>}
+              <div><b>{g[0].league.name}</b><small>{REGION[g[0].league.country] || g[0].league.country} · {g[0].league.round?.replace('Regular Season - ', 'Jornada ')}</small></div>
+              <button className={`star ${favLeagues.includes(g[0].league.id) ? 'on' : ''}`} onClick={() => setFavLeagues(toggle(favLeagues, g[0].league.id))}><Star size={15} /></button>
+            </header>
+            {g.map((f) => (
+              <Link to={`/match/${f.id}`} key={f.id} className={`mrow ${f.status.live ? 'is-live' : ''}`}>
+                <div className="mrow-st"><StatusBadge f={f} /></div>
+                <div className="mrow-teams">
+                  <div className={`mt ${f.home.winner ? 'win' : ''}`}><Crest team={f.home} size={22} /><span>{f.home.name}</span><b>{f.goals.home ?? ''}</b></div>
+                  <div className={`mt ${f.away.winner ? 'win' : ''}`}><Crest team={f.away} size={22} /><span>{f.away.name}</span><b>{f.goals.away ?? ''}</b></div>
+                </div>
+                <div className="mrow-ht">{f.halftime && f.halftime.home != null ? <small>HT {f.halftime.home}-{f.halftime.away}</small> : null}</div>
+                <button className={`star ${favMatches.includes(f.id) ? 'on' : ''}`} onClick={(e) => { e.preventDefault(); setFavMatches(toggle(favMatches, f.id)); }}><Star size={15} /></button>
+                <span className="mrow-go">Analizar <ChevronRight size={14} /></span>
+              </Link>
+            ))}
+          </motion.section>
+        ))}
+      </main>
+
+      {/* Columna derecha */}
+      <aside className="rail">
+        <div className="card rail-card">
+          <header className="card-h"><h3><Activity size={16} />Resumen del día</h3></header>
+          <div className="kpis">
+            <div><b>{fixtures?.length ?? '–'}</b><small>Partidos</small></div>
+            <div><b className="t-live">{liveList.length}</b><small>En vivo</small></div>
+            <div><b>{counts.size}</b><small>Ligas</small></div>
+            <div><b>{fixtures?.filter((f) => f.status.finished).reduce((s, f) => s + (f.goals.home || 0) + (f.goals.away || 0), 0) ?? '–'}</b><small>Goles (fin.)</small></div>
+          </div>
+        </div>
+        <div className="card rail-card">
+          <header className="card-h"><h3><LiveDot />En directo</h3><small className="muted">auto 30s</small></header>
+          {liveList.length === 0 && <p className="muted small pad">No hay partidos en juego ahora mismo.</p>}
+          {liveList.slice(0, 12).map((f) => (
+            <Link key={f.id} to={`/match/${f.id}`} className="live-item">
+              <span className="li-min">{f.status.short === 'HT' ? 'HT' : `${f.status.elapsed}'`}</span>
+              <div className="li-t"><span><Crest team={f.home} size={16} />{f.home.name}</span><span><Crest team={f.away} size={16} />{f.away.name}</span></div>
+              <div className="li-s"><b>{f.goals.home}</b><b>{f.goals.away}</b></div>
+            </Link>
+          ))}
+        </div>
+        <div className="card rail-card tip">
+          <header className="card-h"><h3><Zap size={16} />Cómo usarlo</h3></header>
+          <p className="small muted pad">Abre cualquier partido: el modelo calcula probabilidades y <b>cuota justa</b> de cada mercado. Introduce la cuota de tu casa y verás si tiene <b>valor (EV+)</b>.</p>
+          <p className="small muted pad"><Flame size={12} /> Apuesta con cabeza: ningún modelo garantiza resultados.</p>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function LeagueBtn({ l, n, active, fav, onClick, onFav }: { l: { id: number; name: string; country: string }; n?: number; active: boolean; fav?: boolean; onClick: () => void; onFav: () => void }) {
+  return (
+    <div className={`side-item ${active ? 'active' : ''} ${!n ? 'dim' : ''}`} onClick={onClick} role="button">
+      <span className="flag">{flagOf(l.country)}</span><span className="si-name">{l.name}<small>{REGION[l.country] || l.country.replace('-', ' ')}</small></span>
+      {n ? <em>{n}</em> : null}
+      <button className={`star ${fav ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); onFav(); }}><Star size={13} /></button>
+    </div>
+  );
+}
+
+function Featured({ f, onOpen }: { f: Fixture; onOpen: () => void }) {
+  const ch = teamColor(f.home), ca = teamColor(f.away);
+  const started = f.status.live || f.status.finished;
+  return (
+    <motion.div className="featured" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} onClick={onOpen}
+      style={{ ['--ch' as string]: ch, ['--ca' as string]: ca }}>
+      <div className="ft-glow" />
+      <div className="ft-top"><span className="ft-tag">{f.status.live ? <><LiveDot />EN VIVO</> : f.status.finished ? 'DESTACADO · FINAL' : 'PARTIDO DESTACADO'}</span><span className="muted">{flagOf(f.league.country)} {f.league.name}</span></div>
+      <div className="ft-main">
+        <div className="ft-team"><Crest team={f.home} size={72} /><b>{f.home.name}</b></div>
+        <div className="ft-score">
+          {started ? <div className="ft-big">{f.goals.home}<span>:</span>{f.goals.away}</div> : <div className="ft-big ft-time">{fmtTime(f.date)}</div>}
+          <StatusBadge f={f} />
+        </div>
+        <div className="ft-team"><Crest team={f.away} size={72} /><b>{f.away.name}</b></div>
+      </div>
+      <button className="btn-primary">Ver análisis completo <ChevronRight size={16} /></button>
+    </motion.div>
+  );
+}

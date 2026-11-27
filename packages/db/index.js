@@ -1,0 +1,52 @@
+// Esquema y utilidades compartidas de la base de datos D1 "plataforma".
+// Las tablas se crean solas la primera vez (no hace falta lanzar migraciones a mano).
+export const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS apps (
+     id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT, description TEXT,
+     enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS events (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT NOT NULL, type TEXT NOT NULL,
+     path TEXT, label TEXT, visitor TEXT, country TEXT, device TEXT, ts INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)`,
+  `CREATE INDEX IF NOT EXISTS idx_events_app_ts ON events(app, ts)`,
+];
+
+export const DEFAULT_APPS = [
+  { id: 'goalvision', name: 'GoalVision', description: 'Estadísticas y probabilidades de fútbol · 55 ligas' },
+];
+
+let ready = null;
+/** Crea tablas y apps por defecto una vez por instancia del Worker. */
+export function ensureSchema(db) {
+  if (!ready) {
+    ready = (async () => {
+      await db.batch(SCHEMA.map((q) => db.prepare(q)));
+      await db.batch(DEFAULT_APPS.map((a) => db.prepare('INSERT OR IGNORE INTO apps (id, name, description, enabled, created_at) VALUES (?, ?, ?, 1, ?)').bind(a.id, a.name, a.description, Date.now())));
+    })().catch((e) => { ready = null; throw e; });
+  }
+  return ready;
+}
+
+const clip = (v, n) => (v == null ? null : String(v).slice(0, n));
+
+/** Guarda un evento de uso. */
+export async function trackEvent(db, request, body) {
+  await ensureSchema(db);
+  const ev = typeof body === 'object' && body ? body : {};
+  await db.prepare('INSERT INTO events (app, type, path, label, visitor, country, device, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(clip(ev.app, 40) || 'desconocida', clip(ev.type, 20) || 'view', clip(ev.path, 200), clip(ev.label, 200), clip(ev.visitor, 40),
+      request.cf?.country || null, clip(ev.device, 20), Date.now())
+    .run();
+}
+
+/** ¿Está la app activada en el admin? (con caché de 60 s para no leer D1 en cada visita) */
+const flags = new Map();
+export async function appEnabled(db, id) {
+  const hit = flags.get(id);
+  if (hit && hit.exp > Date.now()) return hit.on;
+  await ensureSchema(db);
+  const row = await db.prepare('SELECT enabled FROM apps WHERE id = ?').bind(id).first();
+  const on = !row || row.enabled === 1;
+  flags.set(id, { on, exp: Date.now() + 60_000 });
+  return on;
+}

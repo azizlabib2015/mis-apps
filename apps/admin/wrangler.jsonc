@@ -1,0 +1,14 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "admin",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
+  "d1_databases": [
+    // El mismo Database ID que en apps/goalvision/wrangler.jsonc
+    { "binding": "DB", "database_name": "plataforma", "database_id": "b71bfb18-3512-4b42-9586-6d11f815decb" }
+  ],
+  // Emails que pueden entrar (además de la regla de Cloudflare Access). Separados por comas.
+  "vars": { "ADMIN_EMAILS": "" },
+  "observability": { "enabled": true }
+}
