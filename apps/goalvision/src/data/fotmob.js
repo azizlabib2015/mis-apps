@@ -449,6 +449,9 @@ export async function analysis(id) {
 }
 
 // ---------- jugadores ----------
+const POS_ES = { keeper: 'Portero', goalkeeper: 'Portero', centerback: 'Central', leftback: 'Lateral izquierdo', rightback: 'Lateral derecho', leftwingback: 'Carrilero izquierdo', rightwingback: 'Carrilero derecho',
+  centerdefensivemidfielder: 'Mediocentro defensivo', centermidfielder: 'Centrocampista', centerattackingmidfielder: 'Mediapunta', leftmidfielder: 'Interior izquierdo', rightmidfielder: 'Interior derecho',
+  leftwinger: 'Extremo izquierdo', rightwinger: 'Extremo derecho', striker: 'Delantero centro', centerforward: 'Delantero centro', secondstriker: 'Segundo delantero' };
 const infoVal = (P, key) => P.playerInformation?.find((x) => x.title === key || x.translationKey === key)?.value;
 
 /** Ficha completa de un jugador (id de FotMob). */
@@ -461,15 +464,17 @@ export async function playerProfile(fmId) {
     isHome: !!m.isHomeTeam, gf: m.isHomeTeam ? m.homeScore : m.awayScore, ga: m.isHomeTeam ? m.awayScore : m.homeScore, minutes: m.minutesPlayed || 0, goals: m.goals || 0, assists: m.assists || 0,
     yellow: m.yellowCards || 0, red: m.redCards || 0, rating: num(m.ratingProps?.rating), bench: !!m.onBench, played: m.playedInMatch !== false && (m.minutesPlayed || 0) > 0 }));
   const nm = P.nextMatch || null;
+  const myTeam = P.primaryTeam?.teamId;
+  const mainPos = P.positionDescription?.positions?.find((x) => x.isMainPosition)?.strPos || P.positionDescription?.primaryPosition;
   return {
     id: P.id, name: P.name, photo: img.player(P.id), team: P.primaryTeam?.teamName || '', teamId: P.primaryTeam?.teamId || null, teamLogo: img.team(P.primaryTeam?.teamId),
-    position: P.positionDescription?.primaryPosition?.label || '', positionShort: P.positionDescription?.positions?.find((p) => p.isMainPosition)?.strPosShort?.label || '',
+    position: POS_ES[mainPos?.key] || mainPos?.label || '', positionShort: P.positionDescription?.positions?.find((p) => p.isMainPosition)?.strPosShort?.label || '',
     age: num(age?.fallback ?? age?.numberValue), height: height?.fallback || '', foot: foot?.fallback || '', country: country?.fallback || '', marketValue: value?.fallback || '', shirt: shirt?.fallback ?? null,
     birthDate: P.birthDate?.utcTime || null, injury: P.injuryInformation ? (P.injuryInformation.name || 'Lesionado') : null,
     season: { league: ml.leagueName || '', leagueId: ml.leagueId || null, season: ml.season || '', goals: stat(ml.stats, 'goals'), assists: stat(ml.stats, 'assists'), starts: stat(ml.stats, 'player_started_matches'),
       apps: stat(ml.stats, 'matches_uppercase'), minutes: stat(ml.stats, 'minutes_played'), rating: stat(ml.stats, 'rating') || null, yellow: stat(ml.stats, 'yellow_cards'), red: stat(ml.stats, 'red_cards') },
     recent,
-    next: nm ? { opp: nm.opponentName || nm.opponentTeamName || nm.awayTeam?.name || '', date: nm.matchDate?.utcTime || nm.utcTime || null, league: nm.leagueName || '' } : null,
+    next: nm ? { opp: (nm.homeId === myTeam ? nm.awayName : nm.homeName) || nm.opponentTeamName || '', home: nm.homeId === myTeam, date: nm.matchDate?.utcTime || nm.matchDate || nm.status?.utcTime || null, league: nm.leagueName || '' } : null,
   };
 }
 

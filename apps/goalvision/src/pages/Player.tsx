@@ -56,7 +56,7 @@ export default function Player() {
             {[['Partidos', s.apps], ['Titular', s.starts], ['Minutos', s.minutes], ['Goles', s.goals], ['Asist.', s.assists], ['Goles/90', per90(s.goals, s.minutes).toFixed(2)], ['G+A/90', per90(s.goals + s.assists, s.minutes).toFixed(2)], ['Amarillas', s.yellow], ['Rojas', s.red], ['Nota', s.rating ?? '—']].map(([l, v]) => <div key={String(l)}><b>{v}</b><small>{l}</small></div>)}
           </div>
         </Card>
-        <Card title={<>Próximo partido {p.next?.opp && <small className="muted">· vs {p.next.opp}{p.next.date ? ` · ${fmtDate(p.next.date)}` : ''}</small>}</>}>
+        <Card title={<>Próximo partido {p.next?.opp && <small className="muted">· {p.next.home === false ? '@' : 'vs'} {p.next.opp}{p.next.date ? ` · ${fmtDate(p.next.date)}` : ''}</small>}</>}>
           <div className="pm-rings">
             {props.map((x) => <div key={x.label}><Ring value={x.p} size={74} color={x.color} /><span>{x.label}</span><small>justa {fairOdd(x.p)}</small></div>)}
           </div>

@@ -25,7 +25,7 @@ export type PlayerProfile = {
   id: number; name: string; photo: string | null; team: string; teamId: number | null; teamLogo: string | null; position: string; positionShort: string;
   age: number | null; height: string; foot: string; country: string; marketValue: string; shirt: number | string | null; birthDate: string | null; injury: string | null;
   season: { league: string; leagueId: number | null; season: string; goals: number; assists: number; starts: number; apps: number; minutes: number; rating: number | null; yellow: number; red: number };
-  recent: PlayerMatch[]; next: { opp: string; date: string | null; league: string } | null;
+  recent: PlayerMatch[]; next: { opp: string; home?: boolean; date: string | null; league: string } | null;
 };
 export const searchPlayers = (q: string): Promise<PlayerHit[]> => fotmob.searchPlayers(q);
 export const playerProfile = (id: number): Promise<PlayerProfile> => fotmob.playerProfile(id);
