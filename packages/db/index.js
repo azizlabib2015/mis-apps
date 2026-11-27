@@ -9,6 +9,14 @@ export const SCHEMA = [
      path TEXT, label TEXT, visitor TEXT, country TEXT, device TEXT, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)`,
   `CREATE INDEX IF NOT EXISTS idx_events_app_ts ON events(app, ts)`,
+  // GoalVision: un partido terminado por fila, con su árbitro, para calcular estadísticas de árbitros
+  `CREATE TABLE IF NOT EXISTS ref_matches (
+     id TEXT PRIMARY KEY, league INTEGER, date TEXT, referee TEXT, ref_key TEXT, ref_id INTEGER,
+     home TEXT, away TEXT, hg INTEGER, ag INTEGER, yh INTEGER, ya INTEGER, rh INTEGER, ra INTEGER,
+     fh INTEGER, fa INTEGER, ch INTEGER, ca INTEGER, pens INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS idx_ref_id ON ref_matches(ref_id, date)`,
+  `CREATE INDEX IF NOT EXISTS idx_ref_key ON ref_matches(ref_key, date)`,
+  `CREATE INDEX IF NOT EXISTS idx_ref_league ON ref_matches(league)`,
 ];
 
 export const DEFAULT_APPS = [

@@ -1,8 +1,12 @@
 // Proveedor ESPN (gratis, sin API key). Usa los endpoints JSON públicos que alimentan espn.com.
 // No son oficiales: si ESPN cambia algo, este es el único archivo a tocar.
-import { LEAGUES, BY_SLUG } from './leagues.js';
+import { ESPN_LEAGUES as LEAGUES, BY_SLUG } from './leagues.js';
 import { cache } from './cache.js';
 import * as FD from './footballData.js';
+import * as FMX from './fotmob.js';
+
+// Varias fotos posibles separadas por '|': el Avatar prueba una tras otra
+const photos = (...u) => u.filter(Boolean).join('|') || null;
 
 // En el navegador pasamos por el proxy del Worker (/api/espn), que añade caché y evita problemas de CORS
 const IN_BROWSER = typeof window !== 'undefined';
@@ -208,7 +212,29 @@ export async function match(id) {
   const statistics = (s.boxscore?.teams || []).map((t) => ({ teamId: Number(t.team?.id), stats: teamStats(t.statistics) })).filter((t) => Object.keys(t.stats).length);
   const { lineups, players } = rostersToLineups(s.rosters, events, fx.status);
   fx.marketOdds = dkOdds(s.pickcenter?.[0] || s.odds?.[0]) || fx.marketOdds;
-  return { fixture: fx, events, statistics: fx.status.live || fx.status.finished ? statistics : [], lineups, players };
+  const out = { fixture: fx, events, statistics: fx.status.live || fx.status.finished ? statistics : [], lineups, players };
+  // FotMob aporta el árbitro y fotos de jugadores que ESPN no tiene (máx. 6 s para no bloquear)
+  await Promise.race([enrich(out).catch(() => null), new Promise((r) => setTimeout(r, 6000))]);
+  return out;
+}
+
+async function fmExtras(fx) {
+  const hit = await FMX.findMatch(fx.date, fx.home.name, fx.away.name);
+  if (!hit) return null;
+  const x = await FMX.matchExtras(hit.matchId, fx.status.finished);
+  return { ...x, matchId: hit.matchId, leagueId: x.leagueId || hit.leagueId };
+}
+
+async function enrich(out) {
+  const fx = out.fixture;
+  const x = await fmExtras(fx);
+  if (!x) return out;
+  fx.fm = { matchId: x.matchId, leagueId: x.leagueId };
+  if (x.referee) { fx.refereeInfo = x.referee; fx.referee = x.referee.name; }
+  const fix = (p, tid) => { const m = FMX.pickPlayer(tid === fx.home.id ? x.home : x.away, p.name, p.number); if (m) { p.fmId = m.id; p.photo = photos(FMX.img.player(m.id), p.photo); } };
+  out.lineups.forEach((l) => [...l.startXI, ...l.substitutes].forEach((p) => fix(p, l.teamId)));
+  out.players.forEach((t) => t.players.forEach((p) => fix(p, t.teamId)));
+  return out;
 }
 
 // ---------- análisis ----------
@@ -275,7 +301,8 @@ async function teamProfile(L, t, kickoffTs, fdTeam) {
   } : null;
   // Si football-data tiene medias de toda la temporada, se usan como respaldo de córners
   if (fdTeam?.cornersFor != null && !recent.some((r) => r.corners != null)) recent.forEach((r) => { r.corners = fdTeam.cornersFor; r.cornersAgainst = fdTeam.cornersAgainst; });
-  return { team: t, season, recent, playerAgg };
+  const results = sched.map((f) => ({ date: f.date, isHome: isH(f), opp: isH(f) ? f.away.name : f.home.name, oppLogo: isH(f) ? f.away.logo : f.home.logo, gf: gf(f), ga: ga(f) }));
+  return { team: t, season, recent, results, playerAgg };
 }
 
 export async function analysis(id) {
@@ -308,10 +335,12 @@ export async function analysis(id) {
       .sort((a, b) => a.rank - b.rank);
     const players = new Map([...hp.playerAgg, ...ap.playerAgg]);
     const book = fd?.book || f.marketOdds || null;
-    const squad = (agg, t) => [...agg.values()].filter((p) => p.minutes >= 45).map((p) => ({ id: p.id, name: p.name, photo: headshot(p.id), pos: p.pos, apps: p.apps, starts: p.starts, minutes: p.minutes,
-      goals: p.goals, assists: p.assists, shots: p.shots, shotsOn: p.shotsOn, foulsCommitted: p.foulsCommitted, foulsDrawn: p.foulsDrawn, yellow: p.yellow, red: p.red, teamId: t.id }));
+    const fx = await Promise.race([fmExtras(f).catch(() => null), new Promise((r) => setTimeout(() => r(null), 6000))]);
+    const fmOf = (p, t) => (fx ? FMX.pickPlayer(t.id === f.home.id ? fx.home : fx.away, p.name, null) : null);
+    const squad = (agg, t) => [...agg.values()].filter((p) => p.minutes >= 45).map((p) => { const m = fmOf(p, t); return { id: p.id, fmId: m?.id, name: p.name, photo: photos(m && FMX.img.player(m.id), headshot(p.id)), pos: p.pos, apps: p.apps, starts: p.starts, minutes: p.minutes,
+      goals: p.goals, assists: p.assists, shots: p.shots, shotsOn: p.shotsOn, foulsCommitted: p.foulsCommitted, foulsDrawn: p.foulsDrawn, yellow: p.yellow, red: p.red, teamId: t.id }; });
     return {
-      fixtureId: id, home: { team: hp.team, season: hp.season, recent: hp.recent }, away: { team: ap.team, season: ap.season, recent: ap.recent },
+      fixtureId: id, home: { team: hp.team, season: hp.season, recent: hp.recent, results: hp.results }, away: { team: ap.team, season: ap.season, recent: ap.recent, results: ap.results },
       h2h: h2h.slice(0, 10), prediction: null, standings, injuries: [], book, squadStats: { home: squad(hp.playerAgg, f.home), away: squad(ap.playerAgg, f.away) },
       sources: { espn: true, footballData: !!fd?.matched, fdNames: fd?.names || null },
       _players: Object.fromEntries([...players].map(([k, v]) => [k, { ...v, team: hp.playerAgg.has(k) ? f.home.name : f.away.name, teamLogo: hp.playerAgg.has(k) ? f.home.logo : f.away.logo }])),

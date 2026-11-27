@@ -20,13 +20,19 @@ export function Crest({ team, size = 32 }: { team: Pick<Team, 'name' | 'logo'> &
   );
 }
 
+/** Foto de jugador. `photo` puede traer varias URLs separadas por "|" (FotMob, ESPN…): se prueban en orden. */
 export function Avatar({ name, photo, size = 40, ring }: { name: string; photo?: string | null; size?: number; ring?: string }) {
-  const [state, setState] = useState<'load' | 'ok' | 'err'>('load');
+  const urls = (photo || '').split('|').filter(Boolean);
+  const [idx, setIdx] = useState(0);
+  const [ok, setOk] = useState(false);
+  const [prev, setPrev] = useState(photo);
+  if (prev !== photo) { setPrev(photo); setIdx(0); setOk(false); }
+  const src = urls[idx];
   const ini = name.split(/[\s.]+/).filter(Boolean).slice(-2).map((w) => w[0]).join('').toUpperCase();
   return (
     <div className="avatar avatar-fallback" style={{ width: size, height: size, fontSize: size * 0.36, boxShadow: ring ? `0 0 0 2px ${ring}` : undefined, background: `linear-gradient(135deg, hsl(${hashStr(name) % 360} 45% 32%), #121826)` }}>
-      {state !== 'ok' && ini}
-      {photo && state !== 'err' && <img src={photo} alt={name} loading="lazy" onLoad={() => setState('ok')} onError={() => setState('err')} style={{ opacity: state === 'ok' ? 1 : 0 }} />}
+      {!ok && ini}
+      {src && <img key={src} src={src} alt={name} loading="lazy" onLoad={() => setOk(true)} onError={() => { setOk(false); setIdx((i) => i + 1); }} style={{ opacity: ok ? 1 : 0 }} />}
     </div>
   );
 }

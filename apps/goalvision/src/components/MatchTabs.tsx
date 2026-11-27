@@ -12,24 +12,28 @@ import { useTicket } from '../lib/ticket';
 import { Plus, Check } from 'lucide-react';
 import type { SquadPlayer } from '../api';
 import type { TabKey } from '../pages/Match';
+import { MarketDetail, type MarketPick } from './MarketDetail';
+import type { RefStats } from '../lib/extra';
 
 const ICON: Record<string, React.ReactNode> = { flame: <Flame size={16} />, shield: <Shield size={16} />, swap: <Repeat size={16} />, trend: <TrendingUp size={16} />, down: <ArrowDownRight size={16} />, clock: <Clock size={16} />, card: <span className="ico-card" />, ban: <Ban size={16} />, history: <History size={16} />, flag: <Flag size={16} />, whistle: <span className="ico-whistle">🫳</span> };
 const tip = { contentStyle: { background: '#0f1522', border: '1px solid #253047', borderRadius: 10, fontSize: 12 }, cursor: { fill: 'rgba(255,255,255,.04)' } };
 
 // ============ RESUMEN ============
-export function SummaryTab({ m, a, mk, ins, go }: { m: MatchDetail; a: Analysis; mk: Markets; ins: Insight[]; go: (t: TabKey) => void }) {
+export function SummaryTab({ m, a, mk, ins, go, rs }: { m: MatchDetail; a: Analysis; mk: Markets; ins: Insight[]; go: (t: TabKey) => void; rs?: RefStats | null }) {
   const f = m.fixture; const H = f.home.name, A = f.away.name;
   const picks = topPicks(mk, H, A);
+  const [detail, setDetail] = useState<MarketPick | null>(null);
   const tk = useTicket(); const matchLabel = `${H} - ${A}`;
   return (
     <div className="grid-2">
+      {detail && <MarketDetail pick={detail} a={a} mk={mk} rs={rs} onClose={() => setDetail(null)} />}
       <div className="col">
         <Card title="Picks del modelo" icon={<Sparkles size={16} />} right={<button className="link" onClick={() => go('mercados')}>Todos los mercados →</button>}>
           <div className="picks">
             {picks.map((p, i) => (
               <motion.div key={p.group + p.label} className="pick" initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}>
                 <Ring value={p.p} size={54} color={p.p > 0.7 ? 'var(--lime)' : p.p > 0.6 ? 'var(--cyan)' : 'var(--amber)'} />
-                <div><small>{p.group}</small><b>{p.label}</b></div>
+                <button className="pick-txt" onClick={() => setDetail({ id: p.id, label: p.label, group: p.group, p: p.p, odd: mk.live ? null : a.book?.odds[p.id] ?? null })} title="Ver estadísticas de esta apuesta"><small>{p.group}</small><b>{p.label}</b><em>Ver detalle →</em></button>
                 <div className="pick-odd"><small>Cuota justa</small><b>{fairOdd(p.p)}</b></div>
                 <AddBtn on={tk.has(`${f.id}|${p.group}|${p.label}`)} onClick={() => tk.toggle({ key: `${f.id}|${p.group}|${p.label}`, fixtureId: f.id, match: matchLabel, market: `${p.group}: ${p.label}`, p: p.p, odd: null, live: mk.live })} />
               </motion.div>
@@ -158,8 +162,9 @@ function TeamRadar({ a }: { a: Analysis }) {
 }
 
 // ============ MERCADOS ============
-export function MarketsTab({ m, mk, book }: { m: MatchDetail; mk: Markets; book?: BookOdds | null }) {
+export function MarketsTab({ m, mk, book, a, rs }: { m: MatchDetail; mk: Markets; book?: BookOdds | null; a: Analysis; rs?: RefStats | null }) {
   const f = m.fixture; const H = f.home.name, A = f.away.name;
+  const [detail, setDetail] = useState<MarketPick | null>(null);
   const [odds, setOdds] = useLocal<Record<string, string>>(`gv.odds.${f.id}`, {});
   const tk = useTicket();
   const Row = ({ id, label, p, group = '' }: { id: string; label: string; p: number; group?: string }) => {
@@ -169,7 +174,7 @@ export function MarketsTab({ m, mk, book }: { m: MatchDetail; mk: Markets; book?
     const ev = o > 1 ? p * o - 1 : null;
     return (
       <div className={`mkt-row ${ev != null ? (ev > 0 ? 'ev-pos' : 'ev-neg') : ''}`}>
-        <span className="mkt-l">{label}</span>
+        <button className="mkt-l mkt-link" onClick={() => setDetail({ id, label, group, p, odd: o > 1 ? o : null })} title="Ver estadísticas de esta apuesta">{label}</button>
         <div className="mkt-p"><i style={{ width: pct(p) }} /><b>{pct(p, 1)}</b></div>
         <span className="mkt-fair">{fairOdd(p)}</span>
         <input className={`mkt-in ${pre && odds[id] == null ? 'from-book' : ''}`} title={pre && odds[id] == null ? `Cuota ${book?.source}` : ''} inputMode="decimal" placeholder="cuota" value={val} onChange={(e) => setOdds({ ...odds, [id]: e.target.value })} />
@@ -181,7 +186,8 @@ export function MarketsTab({ m, mk, book }: { m: MatchDetail; mk: Markets; book?
   const Head = () => <div className="mkt-head"><span>Selección</span><span>Probabilidad</span><span>Justa</span><span>Tu cuota</span><span>EV</span><span /></div>;
   return (
     <div className="markets">
-      <div className="mkt-note"><Zap size={14} />{book && !mk.live ? <>Cuotas precargadas de <b>{book.source}</b> (en cian). Puedes sobrescribirlas con las de tu casa.</> : <>Introduce la cuota de tu casa de apuestas.</>} Si el <b>EV</b> sale en verde, el modelo cree que la cuota paga más de lo que debería.{mk.live && <> Las probabilidades se recalculan con el marcador y el minuto actuales.</>}</div>
+      {detail && <MarketDetail pick={detail} a={a} mk={mk} rs={rs} onClose={() => setDetail(null)} />}
+      <div className="mkt-note"><Zap size={14} /><b>Toca cualquier opción</b> para ver en cuántos partidos recientes, de la temporada, H2H y del árbitro se habría cumplido. {book && !mk.live ? <>Cuotas precargadas de <b>{book.source}</b> (en cian). Puedes sobrescribirlas con las de tu casa.</> : <>Introduce la cuota de tu casa de apuestas.</>} Si el <b>EV</b> sale en verde, el modelo cree que la cuota paga más de lo que debería.{mk.live && <> Las probabilidades se recalculan con el marcador y el minuto actuales.</>}</div>
       <div className="grid-2">
         <Card title="Resultado final"><Head /><Row id="1" label={`1 · ${H}`} p={mk.p1} /><Row id="X" label="X · Empate" p={mk.pX} /><Row id="2" label={`2 · ${A}`} p={mk.p2} /></Card>
         <Card title="Doble oportunidad"><Head /><Row id="1X" label={`${H} o empate`} p={mk.dc1X} /><Row id="12" label={`${H} o ${A}`} p={mk.dc12} /><Row id="X2" label={`Empate o ${A}`} p={mk.dcX2} /></Card>
@@ -395,7 +401,7 @@ export function LineupsTab({ m, a }: { m: MatchDetail; a: Analysis | null }) {
           </Card>
         ))}
       </div>
-      {sel && <PlayerModal id={sel.p.id} fixtureId={f.id} name={sel.p.name} photo={sel.p.photo} season={f.league.season} match={stats.get(sel.p.id)} starter={lh.startXI.concat(la.startXI).some((x) => x.id === sel.p.id)} onClose={() => setSel(null)} />}
+      {sel && <PlayerModal id={sel.p.id} fmId={sel.p.fmId} fixtureId={f.id} name={sel.p.name} photo={sel.p.photo} season={f.league.season} match={stats.get(sel.p.id)} starter={lh.startXI.concat(la.startXI).some((x) => x.id === sel.p.id)} onClose={() => setSel(null)} />}
     </div>
   );
 }
@@ -404,7 +410,7 @@ export function LineupsTab({ m, a }: { m: MatchDetail; a: Analysis | null }) {
 type SortKey = 'rating' | 'minutes' | 'goals' | 'assists' | 'shots' | 'keyPasses' | 'tackles' | 'foulsCommitted' | 'foulsDrawn' | 'yellow';
 export function PlayersTab({ m, mk }: { m: MatchDetail; mk: Markets | null }) {
   const f = m.fixture; const [sort, setSort] = useState<SortKey>('rating'); const [team, setTeam] = useState<number | null>(null);
-  const [sel, setSel] = useState<{ id: number; name: string; photo: string | null; starter: boolean; match?: PlayerLine } | null>(null);
+  const [sel, setSel] = useState<{ id: number; fmId?: number; name: string; photo: string | null; starter: boolean; match?: PlayerLine } | null>(null);
   const rows = useMemo(() => m.players.flatMap((t) => t.players.map((p) => ({ ...p, teamId: t.teamId }))).filter((p) => team == null || p.teamId === team).sort((a, b) => ((b[sort] ?? 0) as number) - ((a[sort] ?? 0) as number)), [m, sort, team]);
   void mk;
   if (!m.players.length) {
@@ -413,7 +419,7 @@ export function PlayersTab({ m, mk }: { m: MatchDetail; mk: Markets | null }) {
       <Card title="Jugadores" icon={<Sparkles size={16} />}>
         {xi.length ? <>
           <p className="pad small muted">El partido no ha empezado. Pulsa un titular para ver sus estadísticas de temporada y la probabilidad de marcar o ver tarjeta.</p>
-          <div className="xi-grid">{xi.map((p) => <button key={p.id} className="bench-p" onClick={() => setSel({ id: p.id, name: p.name, photo: p.photo, starter: true })}><Avatar name={p.name} photo={p.photo} size={34} ring={p.teamId === f.home.id ? 'var(--lime)' : 'var(--cyan)'} /><span>{p.number}</span><b>{p.name}</b><em>{p.pos}</em></button>)}</div>
+          <div className="xi-grid">{xi.map((p) => <button key={p.id} className="bench-p" onClick={() => setSel({ id: p.id, fmId: p.fmId, name: p.name, photo: p.photo, starter: true })}><Avatar name={p.name} photo={p.photo} size={34} ring={p.teamId === f.home.id ? 'var(--lime)' : 'var(--cyan)'} /><span>{p.number}</span><b>{p.name}</b><em>{p.pos}</em></button>)}</div>
         </> : <Empty>Las estadísticas individuales aparecen con las alineaciones y durante el partido.</Empty>}
         {sel && <PlayerModal {...sel} fixtureId={f.id} season={f.league.season} onClose={() => setSel(null)} />}
       </Card>
@@ -427,7 +433,7 @@ export function PlayersTab({ m, mk }: { m: MatchDetail; mk: Markets | null }) {
           <thead><tr><th>Jugador</th>{cols.map(([k, l]) => <th key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>{l}</th>)}</tr></thead>
           <tbody>
             {rows.map((p) => (
-              <tr key={p.id} onClick={() => setSel({ id: p.id, name: p.name, photo: p.photo, starter: !p.substitute, match: p })}>
+              <tr key={p.id} onClick={() => setSel({ id: p.id, fmId: p.fmId, name: p.name, photo: p.photo, starter: !p.substitute, match: p })}>
                 <td><div className="pcell"><Avatar name={p.name} photo={p.photo} size={32} ring={p.teamId === f.home.id ? 'var(--lime)' : 'var(--cyan)'} /><div><b>{p.name}{p.captain && <em className="cap">C</em>}</b><small>{p.pos} · #{p.number}</small></div></div></td>
                 <td>{p.minutes}'</td>
                 <td>{p.rating ? <span className={`prate inline ${p.rating >= 7.5 ? 'hi' : p.rating >= 6.8 ? 'mid' : 'lo'}`}>{p.rating.toFixed(1)}</span> : '—'}</td>
@@ -444,9 +450,10 @@ export function PlayersTab({ m, mk }: { m: MatchDetail; mk: Markets | null }) {
   );
 }
 
-export function PlayerModal({ id, name, photo, season, match, starter, fixtureId, onClose }: { id: number; name: string; photo: string | null; season: number; match?: PlayerLine; starter?: boolean; fixtureId?: number | string; onClose: () => void }) {
+export function PlayerModal({ id, name, photo, season, match, starter, fixtureId, fmId, onClose }: { id: number; name: string; photo: string | null; season: number; match?: PlayerLine; starter?: boolean; fixtureId?: number | string; fmId?: number; onClose: () => void }) {
   const [p, setP] = useState<PlayerSeason | null>(null); const [err, setErr] = useState<string | null>(null);
   useEffect(() => { api.player(id, season, fixtureId).then(setP).catch((e) => setErr(e.message)); }, [id, season, fixtureId]);
+  const full = fmId ?? p?.fmId;
   const c = p?.competitions.reduce((acc, x) => ({ ...x, apps: acc.apps + x.apps, minutes: acc.minutes + x.minutes, goals: acc.goals + x.goals, assists: acc.assists + x.assists, shots: acc.shots + x.shots, shotsOn: acc.shotsOn + x.shotsOn, yellow: acc.yellow + x.yellow, red: acc.red + x.red, keyPasses: acc.keyPasses + x.keyPasses, tackles: acc.tackles + x.tackles, foulsCommitted: acc.foulsCommitted + x.foulsCommitted, foulsDrawn: acc.foulsDrawn + x.foulsDrawn }));
   const props = c ? playerProps(c, starter === false ? 25 : 78, 1) : null;
   return createPortal(
@@ -454,8 +461,8 @@ export function PlayerModal({ id, name, photo, season, match, starter, fixtureId
       <motion.div className="modal" onClick={(e) => e.stopPropagation()} initial={{ opacity: 0, y: 20, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}>
         <button className="modal-x" onClick={onClose}><X size={18} /></button>
         <div className="pm-head">
-          <Avatar name={name} photo={p?.photo || photo} size={84} ring="var(--lime)" />
-          <div><h3>{name}</h3>{p && <small className="muted">{[c?.position, p.age && `${p.age} años`, p.nationality, p.height].filter(Boolean).join(' · ')}</small>}{c && <div className="pm-team">{c.teamLogo && <img src={c.teamLogo} alt="" />}{c.team} · {c.league}</div>}</div>
+          <Avatar name={name} photo={photo || p?.photo} size={84} ring="var(--lime)" />
+          <div><h3>{name}</h3>{p && <small className="muted">{[c?.position, p.age && `${p.age} años`, p.nationality, p.height].filter(Boolean).join(' · ')}</small>}{c && <div className="pm-team">{c.teamLogo && <img src={c.teamLogo} alt="" />}{c.team} · {c.league}</div>}{full && <Link className="link pm-full" to={`/jugador/${full}`} onClick={onClose}>Ver ficha completa →</Link>}</div>
         </div>
         {err && <Empty>⚠️ {err}</Empty>}
         {!p && !err && <div className="skeleton" style={{ height: 160 }} />}
@@ -666,7 +673,7 @@ export function FoulsTab({ m, a, mk }: { m: MatchDetail; a: Analysis; mk: Market
         <div style={{ height: 230 }}><ResponsiveContainer><BarChart data={chart} barGap={1}><XAxis dataKey="name" tick={{ fill: '#7d89a3', fontSize: 11 }} axisLine={false} tickLine={false} /><YAxis tick={{ fill: '#7d89a3', fontSize: 11 }} axisLine={false} tickLine={false} width={24} /><Tooltip {...tip} /><Legend wrapperStyle={{ fontSize: 11 }} />
           <Bar dataKey={`${H} cometidas`} fill="var(--lime)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${H} recibidas`} fill="rgba(198,255,61,.35)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${A} cometidas`} fill="var(--cyan)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${A} recibidas`} fill="rgba(61,220,255,.35)" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div>
       </Card>}
-      {sel && <PlayerModal id={sel.id} name={sel.name} photo={sel.photo} fixtureId={f.id} season={f.league.season} starter onClose={() => setSel(null)} />}
+      {sel && <PlayerModal id={sel.id} fmId={sel.fmId} name={sel.name} photo={sel.photo} fixtureId={f.id} season={f.league.season} starter onClose={() => setSel(null)} />}
     </div>
   );
 }

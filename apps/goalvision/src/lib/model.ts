@@ -21,8 +21,10 @@ export type Markets = {
   corners: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[] } | null;
   cards: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[] } | null;
   fouls: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[]; home: { line: number; over: number }[]; away: { line: number; over: number }[] } | null;
-  live: boolean; minuteLeft: number;
+  live: boolean; minuteLeft: number; refCardsF?: number; refFoulsF?: number;
 };
+/** Ajustes externos: factor del árbitro sobre tarjetas y faltas (1 = neutro). */
+export type MarketOpts = { refCardsF?: number; refFoulsF?: number };
 
 function leagueGoalAvg(a: Analysis) {
   const s = a.standings;
@@ -63,7 +65,8 @@ function dcTau(h: number, a: number, lh: number, la: number, rho: number) {
   return 1;
 }
 
-export function buildMarkets(a: Analysis, m?: MatchDetail): Markets {
+export function buildMarkets(a: Analysis, m?: MatchDetail, opts: MarketOpts = {}): Markets {
+  const rcf = opts.refCardsF ?? 1, rff = opts.refFoulsF ?? 1;
   let { lh, la } = expectedGoals(a);
   const st = m?.fixture.status;
   const live = !!st?.live;
@@ -121,7 +124,7 @@ export function buildMarkets(a: Analysis, m?: MatchDetail): Markets {
   if (yh != null && ya != null) {
     // las tarjetas suben en partidos igualados (derbi factor ligero)
     const tight = 1 + Math.max(0, 0.12 - Math.abs(p1 - p2) * 0.2);
-    const eh = yh * tight, ea = ya * 1.05 * tight;
+    const eh = yh * tight * rcf, ea = ya * 1.05 * tight * rcf;
     const curY = live && m ? m.events.filter((e) => e.type === 'Card').length : 0;
     // ~62% de las amarillas llegan en la 2ª parte → peso temporal no lineal
     const remFrac = live ? Math.min(1, (minuteLeft / 92) ** 0.8) : 1;
@@ -134,7 +137,7 @@ export function buildMarkets(a: Analysis, m?: MatchDetail): Markets {
   const hCommit = blend(fdH?.fouls ?? null, rh.fouls, 0.5), aCommit = blend(fdA?.fouls ?? null, ra.fouls, 0.5);
   const hDrawn = blend(fdH?.foulsAgainst ?? null, rh.foulsDrawn, 0.5), aDrawn = blend(fdA?.foulsAgainst ?? null, ra.foulsDrawn, 0.5);
   if (hCommit != null && aCommit != null) {
-    const eh = blend(hCommit, aDrawn, 0.6)!, ea = blend(aCommit, hDrawn, 0.6)!;
+    const eh = blend(hCommit, aDrawn, 0.6)! * rff, ea = blend(aCommit, hDrawn, 0.6)! * rff;
     const curH = live && m ? m.statistics.find((t) => t.teamId === m.fixture.home.id)?.stats.Fouls || 0 : 0;
     const curA = live && m ? m.statistics.find((t) => t.teamId === m.fixture.away.id)?.stats.Fouls || 0 : 0;
     const k = live ? scale : 1;
@@ -146,7 +149,7 @@ export function buildMarkets(a: Analysis, m?: MatchDetail): Markets {
     lambdaHome: lh, lambdaAway: la, matrix: fin, p1, pX, p2, dc1X: p1 + pX, dc12: p1 + p2, dcX2: pX + p2,
     overs, btts, homeOver: [0.5, 1.5, 2.5].map((line) => ({ line, over: cum(hd, line) })), awayOver: [0.5, 1.5, 2.5].map((line) => ({ line, over: cum(ad, line) })),
     topScores: scores.slice(0, 9), cleanHome: csH, cleanAway: csA, ahHomeMinus1: ah1, ahAwayPlus1: ahA1, winToNilHome: wtnH, winToNilAway: wtnA,
-    corners, cards, fouls, live, minuteLeft,
+    corners, cards, fouls, live, minuteLeft, refCardsF: rcf, refFoulsF: rff,
   };
 }
 
@@ -199,13 +202,13 @@ export function insights(a: Analysis, mk: Markets): Insight[] {
 
 /** Mercados con mayor probabilidad del modelo (lista tipo "picks"). */
 export function topPicks(mk: Markets, H: string, A: string) {
-  const c: { label: string; p: number; group: string }[] = [
-    { group: '1X2', label: `Gana ${H}`, p: mk.p1 }, { group: '1X2', label: 'Empate', p: mk.pX }, { group: '1X2', label: `Gana ${A}`, p: mk.p2 },
-    { group: 'Doble op.', label: `${H} o empate`, p: mk.dc1X }, { group: 'Doble op.', label: `${A} o empate`, p: mk.dcX2 },
-    { group: 'Ambos marcan', label: 'Sí', p: mk.btts }, { group: 'Ambos marcan', label: 'No', p: 1 - mk.btts },
-    ...mk.overs.filter((o) => o.line >= 1.5 && o.line <= 3.5).flatMap((o) => [{ group: 'Goles', label: `Más de ${o.line}`, p: o.over }, { group: 'Goles', label: `Menos de ${o.line}`, p: o.under }]),
-    ...(mk.corners ? mk.corners.lines.filter((l) => l.line >= 7.5 && l.line <= 10.5).flatMap((l) => [{ group: 'Córners', label: `Más de ${l.line}`, p: l.over }, { group: 'Córners', label: `Menos de ${l.line}`, p: 1 - l.over }]) : []),
-    ...(mk.cards ? mk.cards.lines.filter((l) => l.line >= 2.5 && l.line <= 5.5).flatMap((l) => [{ group: 'Tarjetas', label: `Más de ${l.line}`, p: l.over }, { group: 'Tarjetas', label: `Menos de ${l.line}`, p: 1 - l.over }]) : []),
+  const c: { id: string; label: string; p: number; group: string }[] = [
+    { id: '1', group: '1X2', label: `Gana ${H}`, p: mk.p1 }, { id: 'X', group: '1X2', label: 'Empate', p: mk.pX }, { id: '2', group: '1X2', label: `Gana ${A}`, p: mk.p2 },
+    { id: '1X', group: 'Doble op.', label: `${H} o empate`, p: mk.dc1X }, { id: 'X2', group: 'Doble op.', label: `${A} o empate`, p: mk.dcX2 },
+    { id: 'bttsY', group: 'Ambos marcan', label: 'Sí', p: mk.btts }, { id: 'bttsN', group: 'Ambos marcan', label: 'No', p: 1 - mk.btts },
+    ...mk.overs.filter((o) => o.line >= 1.5 && o.line <= 3.5).flatMap((o) => [{ id: `o${o.line}`, group: 'Goles', label: `Más de ${o.line}`, p: o.over }, { id: `u${o.line}`, group: 'Goles', label: `Menos de ${o.line}`, p: o.under }]),
+    ...(mk.corners ? mk.corners.lines.filter((l) => l.line >= 7.5 && l.line <= 10.5).flatMap((l) => [{ id: `co${l.line}`, group: 'Córners', label: `Más de ${l.line}`, p: l.over }, { id: `cu${l.line}`, group: 'Córners', label: `Menos de ${l.line}`, p: 1 - l.over }]) : []),
+    ...(mk.cards ? mk.cards.lines.filter((l) => l.line >= 2.5 && l.line <= 5.5).flatMap((l) => [{ id: `ko${l.line}`, group: 'Tarjetas', label: `Más de ${l.line}`, p: l.over }, { id: `ku${l.line}`, group: 'Tarjetas', label: `Menos de ${l.line}`, p: 1 - l.over }]) : []),
   ];
   // Puntuación: preferimos probabilidad alta pero penalizamos lo "obvio" (cuotas < 1.20 apenas pagan)
   return c.filter((x) => x.p < 0.86 && x.p > 0.5).sort((x, y) => y.p - x.p).slice(0, 6);

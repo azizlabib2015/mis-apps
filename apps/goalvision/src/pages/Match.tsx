@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Hand, ArrowLeft, BarChart3, Clock3, Gauge, History, LayoutList, ListOrdered, MapPin, Shirt, Sparkles, Target, Timer, User, Users } from 'lucide-react';
+import { Gavel, Hand, ArrowLeft, BarChart3, Clock3, Gauge, History, LayoutList, ListOrdered, MapPin, Shirt, Sparkles, Target, Timer, User, Users } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, type Analysis, type MatchDetail } from '../api';
 import { track } from '../lib/track';
 import { buildMarkets, insights } from '../lib/model';
 import { Crest, LiveDot, ProbTriple, Skeleton, StatusBadge, Empty, fmtTime, teamColor } from '../components/ui';
 import { flagOf } from './Home';
+import { RefereeTab } from '../components/RefereeTab';
+import { backfillLeague, refereeStats, type BackfillProgress, type RefStats } from '../lib/extra';
 import { SummaryTab, FoulsTab, MarketsTab, StatsTab, EventsTab, LineupsTab, PlayersTab, MinutesTab, H2HTab, TableTab } from '../components/MatchTabs';
 
 const TABS = [
   ['resumen', 'Resumen', Sparkles], ['mercados', 'Mercados', Target], ['stats', 'Estadísticas', BarChart3], ['eventos', 'Eventos', Timer],
-  ['alineaciones', 'Alineaciones', Shirt], ['jugadores', 'Jugadores', Users], ['faltas', 'Faltas', Hand], ['minutos', 'Minutos', Clock3], ['h2h', 'H2H', History], ['tabla', 'Clasificación', ListOrdered],
+  ['alineaciones', 'Alineaciones', Shirt], ['jugadores', 'Jugadores', Users], ['faltas', 'Faltas', Hand], ['arbitro', 'Árbitro', Gavel], ['minutos', 'Minutos', Clock3], ['h2h', 'H2H', History], ['tabla', 'Clasificación', ListOrdered],
 ] as const;
 export type TabKey = (typeof TABS)[number][0];
 
@@ -39,7 +41,38 @@ export default function Match() {
     return () => clearInterval(t);
   }, [id, m?.fixture.status.live]);
 
-  const mk = useMemo(() => (a ? buildMarkets(a, m || undefined) : null), [a, m]);
+  // ---- árbitro: estadísticas desde D1 y relleno de la liga en segundo plano ----
+  const [rs, setRs] = useState<RefStats | null>(null);
+  const [rsLoading, setRsLoading] = useState(false);
+  const [bf, setBf] = useState<BackfillProgress | null>(null);
+  const refInfo = m?.fixture.refereeInfo || (m?.fixture.referee ? { name: m.fixture.referee, id: null } : null);
+  const refKey = refInfo ? `${refInfo.id ?? ''}|${refInfo.name}` : '';
+  const fmLeague = m?.fixture.fm?.leagueId ?? null;
+  const loadRef = useCallback(async () => {
+    if (!refInfo) return null;
+    const s = await refereeStats(refInfo, fmLeague).catch(() => null);
+    setRs(s); return s;
+  }, [refKey, fmLeague]); // eslint-disable-line react-hooks/exhaustive-deps
+  const runBackfill = useCallback(async (max: number) => {
+    if (!fmLeague || bf) return;
+    setBf({ done: 0, todo: 0, total: 0, missing: 0 });
+    await backfillLeague(fmLeague, { max, onProgress: setBf }).catch(() => null);
+    setBf(null); await loadRef();
+  }, [fmLeague, bf, loadRef]);
+  useEffect(() => {
+    if (!refKey) { setRs(null); return; }
+    let alive = true; setRsLoading(true);
+    loadRef().then((s) => { if (!alive) return; setRsLoading(false); if ((s?.n ?? 0) < 8 && fmLeague) runBackfill(25); });
+    return () => { alive = false; };
+  }, [refKey, fmLeague]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // factor del árbitro (con prudencia: se encoge hacia 1 si tiene pocos partidos)
+  const refF = useMemo(() => {
+    if (!rs || rs.n < 3 || !rs.league || rs.league.n < 30) return {};
+    const shrink = (v: number | null, lg: number | null) => (v == null || !lg ? 1 : Math.max(0.75, Math.min(1.35, ((rs.n * v + 8 * lg) / (rs.n + 8)) / lg)));
+    return { refCardsF: shrink(rs.yellow, rs.league.yellow), refFoulsF: shrink(rs.fouls, rs.league.fouls) };
+  }, [rs]);
+  const mk = useMemo(() => (a ? buildMarkets(a, m || undefined, refF) : null), [a, m, refF]);
   const ins = useMemo(() => (a && mk ? insights(a, mk) : []), [a, mk]);
 
   if (err && !m) return <div className="page"><Empty>⚠️ {err}</Empty></div>;
@@ -57,7 +90,7 @@ export default function Match() {
         <div className="hero-bg" />
         <div className="hero-meta">
           <span>{f.league.logo ? <img src={f.league.logo} alt="" /> : flagOf(f.league.country)} {f.league.name} · {f.league.round?.replace('Regular Season - ', 'Jornada ')}</span>
-          <span className="muted">{f.venue?.name && <><MapPin size={13} />{f.venue.name}</>} {f.referee && <> · <User size={13} />{f.referee}</>}</span>
+          <span className="muted">{f.venue?.name && <><MapPin size={13} />{f.venue.name}</>} {f.referee && <> · <button className="link hero-ref" onClick={() => setTab('arbitro')}><User size={13} />{f.referee}{rs && rs.n > 0 && rs.yellow != null && <em> · {rs.yellow.toFixed(1)} 🟨/partido</em>}</button></>}</span>
         </div>
         <div className="hero-main">
           <div className="hero-team">
@@ -98,8 +131,9 @@ export default function Match() {
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
           {!a && ['resumen', 'mercados', 'faltas', 'minutos', 'h2h', 'tabla'].includes(tab) ? <Skeleton h={400} /> : (
             <>
-              {tab === 'resumen' && a && mk && <SummaryTab m={m} a={a} mk={mk} ins={ins} go={setTab} />}
-              {tab === 'mercados' && a && mk && <MarketsTab m={m} mk={mk} book={a.book} />}
+              {tab === 'resumen' && a && mk && <SummaryTab m={m} a={a} mk={mk} ins={ins} go={setTab} rs={rs} />}
+              {tab === 'mercados' && a && mk && <MarketsTab m={m} mk={mk} book={a.book} a={a} rs={rs} />}
+              {tab === 'arbitro' && <RefereeTab m={m} rs={rs} loading={rsLoading} progress={bf} onMore={fmLeague ? () => runBackfill(60) : undefined} />}
               {tab === 'stats' && <StatsTab m={m} a={a} />}
               {tab === 'eventos' && <EventsTab m={m} />}
               {tab === 'alineaciones' && <LineupsTab m={m} a={a} />}
