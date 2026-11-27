@@ -2,7 +2,7 @@
 // cada vez que alguien abre un partido se aprovechan los partidos que ya se descargan para el análisis,
 // y además se puede "rellenar" la liga entera poco a poco (backfill) desde el navegador.
 import { details, leagueData, finishedLeagueMatchIds, refRow, normName } from './fotmob.js';
-import { cache } from './cache.js';
+const running = new Map();
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
 const avg = (xs) => { const v = xs.filter((x) => typeof x === 'number'); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -35,7 +35,8 @@ export async function refereeStats(ref, leagueId) {
 /** Descarga y guarda en D1 partidos de la liga que aún no están (los más recientes primero). */
 export async function backfillLeague(fmLeagueId, { max = 30, onProgress } = {}) {
   if (!fmLeagueId) return null;
-  return cache.wrap(`ref:backfill:${fmLeagueId}:${max}`, 300, async () => {
+  if (running.has(fmLeagueId)) return running.get(fmLeagueId); // no lanzar dos veces la misma liga a la vez
+  const job = (async () => {
     const lg = await leagueData(fmLeagueId);
     const ids = finishedLeagueMatchIds(lg).map(String);
     if (!ids.length) return { total: 0, missing: 0, done: 0 };
@@ -55,5 +56,7 @@ export async function backfillLeague(fmLeagueId, { max = 30, onProgress } = {}) 
     await Promise.all([worker(), worker(), worker(), worker()]);
     await flush();
     return { total: ids.length, missing: missing.length - done, done };
-  });
+  })().finally(() => running.delete(fmLeagueId));
+  running.set(fmLeagueId, job);
+  return job;
 }
