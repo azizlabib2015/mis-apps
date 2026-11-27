@@ -11,6 +11,6 @@
     { "binding": "DB", "database_name": "plataforma", "database_id": "b71bfb18-3512-4b42-9586-6d11f815decb" }
   ],
   // Emails que pueden entrar (además de la regla de Cloudflare Access). Separados por comas.
-  "vars": { "ADMIN_EMAILS": "" },
+  "vars": { "ADMIN_EMAILS": "aziz.labib2014@gmail.com" },
   "observability": { "enabled": true }
 }
