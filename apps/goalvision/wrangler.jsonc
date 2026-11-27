@@ -9,7 +9,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/", "/match/*"]
+    "run_worker_first": ["/api/*", "/", "/match/*", "/jugador/*"]
   },
   "d1_databases": [
     // Pon aquí el Database ID de la base "plataforma" (Cloudflare → D1). No es secreto.
