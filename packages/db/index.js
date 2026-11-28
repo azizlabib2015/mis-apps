@@ -29,10 +29,24 @@ export function ensureSchema(db) {
   if (!ready) {
     ready = (async () => {
       await db.batch(SCHEMA.map((q) => db.prepare(q)));
+      await runMigrations(db);
       await db.batch(DEFAULT_APPS.map((a) => db.prepare('INSERT OR IGNORE INTO apps (id, name, description, enabled, created_at) VALUES (?, ?, ?, 1, ?)').bind(a.id, a.name, a.description, Date.now())));
     })().catch((e) => { ready = null; throw e; });
   }
   return ready;
+}
+
+// Migraciones de datos de un solo uso (cada una se ejecuta una vez en toda la vida de la base)
+const MIGRATIONS = [
+  // Las tarjetas de partidos de La Preferente se leían mal antes del 28/11/2026: se borran para volver a leerlas
+  ['2026-11-28-lp-tarjetas', "DELETE FROM ref_matches WHERE id LIKE 'lp_%'"],
+];
+async function runMigrations(db) {
+  await db.prepare('CREATE TABLE IF NOT EXISTS migrations (id TEXT PRIMARY KEY, ts INTEGER)').run();
+  for (const [id, sql] of MIGRATIONS) {
+    const r = await db.prepare('INSERT OR IGNORE INTO migrations (id, ts) VALUES (?, ?)').bind(id, Date.now()).run();
+    if (r.meta?.changes) await db.prepare(sql).run();
+  }
 }
 
 const clip = (v, n) => (v == null ? null : String(v).slice(0, n));
