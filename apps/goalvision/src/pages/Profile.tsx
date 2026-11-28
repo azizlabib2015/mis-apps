@@ -85,7 +85,7 @@ export default function Profile() {
           </form>
         </Card>
       </div>
-      <button className="btn-ghost prof-out" onClick={() => logout()}><LogOut size={16} /> Cerrar sesión</button>
+      <button className="btn-ghost prof-out" onClick={() => { setMode('login'); logout(); }}><LogOut size={16} /> Cerrar sesión</button>
       <p className="muted small">Al cerrar sesión este navegador se queda sin favoritos, para que otra persona pueda entrar con el suyo.</p>
     </div>
   );
