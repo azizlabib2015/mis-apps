@@ -1,18 +1,10 @@
 // Worker de Póster Studio Azulino (pósters de partido para Rubén Cabeza · Xerez DFC).
-// Sirve la página y hace de proxy con caché hacia FotMob (partidos, clasificación, estadísticas)
-// y hacia sus imágenes de escudos, añadiendo CORS para que el canvas pueda exportar el PNG.
+// Sirve la página y hace de proxy con caché hacia La Preferente (calendario, clasificación y plantilla de la
+// Tercera Federación) y hacia sus imágenes de escudos, añadiendo CORS para que el canvas pueda exportar el PNG.
 import { appEnabled, trackEvent } from '../../../packages/db/index.js';
 
-const FM = 'https://www.fotmob.com/api/data';
-const IMG = {
-  team: (id) => `https://images.fotmob.com/image_resources/logo/teamlogo/${id}.png`,
-  league: (id) => `https://images.fotmob.com/image_resources/logo/leaguelogo/${id}.png`,
-  player: (id) => `https://images.fotmob.com/image_resources/playerimages/${id}.png`,
-};
+const LP = 'https://www.lapreferente.com';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
-
-const ttlFor = (path) =>
-  path.startsWith('search') ? 86400 : path.startsWith('matchDetails') ? 600 : path.startsWith('playerData') ? 3600 : path.startsWith('teams') ? 900 : 1800;
 
 async function cached(ctx, key, ttl, makeReq) {
   const cache = caches.default;
@@ -36,17 +28,19 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
-    const fm = url.pathname.match(/^\/api\/fm\/(.+)$/);
-    if (fm && request.method === 'GET') {
-      const rest = fm[1] + url.search;
-      return cached(ctx, `fm/${rest}`, ttlFor(fm[1]), () =>
-        fetch(`${FM}/${rest}`, { headers: { 'User-Agent': UA, Accept: 'application/json', Referer: 'https://www.fotmob.com/', 'Accept-Language': 'es-ES,es;q=0.9' } }));
+    const lp = url.pathname.match(/^\/api\/lp\/(.+)$/);
+    if (lp && request.method === 'GET') {
+      const rest = lp[1] + url.search;
+      return cached(ctx, `lp/${rest}`, 900, () =>
+        fetch(`${LP}/${rest}`, { headers: { 'User-Agent': UA, Accept: 'text/html,application/json', 'Accept-Language': 'es-ES,es;q=0.9' } }));
     }
 
-    const im = url.pathname.match(/^\/api\/img\/(team|league|player)\/(\d+)$/);
-    if (im && request.method === 'GET') {
-      return cached(ctx, `img/${im[1]}/${im[2]}`, 7 * 86400, () =>
-        fetch(IMG[im[1]](im[2]), { headers: { 'User-Agent': UA, Referer: 'https://www.fotmob.com/' }, cf: { cacheTtl: 7 * 86400, cacheEverything: true } }));
+    if (url.pathname === '/api/lpimg' && request.method === 'GET') {
+      let src;
+      try { src = new URL(url.searchParams.get('u') || ''); } catch { return new Response('URL no válida', { status: 400 }); }
+      if (!/(^|\.)lapreferente\.com$/.test(src.hostname) || !src.pathname.startsWith('/imagenes/')) return new Response('No permitido', { status: 403 });
+      return cached(ctx, `lpimg${src.pathname}`, 7 * 86400, () =>
+        fetch(src.href, { headers: { 'User-Agent': UA, Referer: `${LP}/` }, cf: { cacheTtl: 7 * 86400, cacheEverything: true } }));
     }
 
     if (url.pathname === '/api/track' && request.method === 'POST') {

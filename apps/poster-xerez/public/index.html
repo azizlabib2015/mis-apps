@@ -98,13 +98,10 @@ dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
       <div class="bar"><button id="refresh">Actualizar datos</button><button id="crestDl">Descargar escudo del Xerez</button></div>
       <p class="note" id="crestMsg" style="margin-top:6px"></p>
       <details>
-        <summary>Equipo y jugador</summary>
+        <summary>Jugador y escudo</summary>
         <div class="grid" style="margin-top:10px">
-          <label>Equipo <input id="cfgTeam"></label>
-          <label>Jugador <input id="cfgPlayer"></label>
-          <label class="full" id="squadWrap" hidden>Elegir de la plantilla <select id="squad"></select></label>
+          <label class="full" id="squadWrap" hidden>Jugador de la plantilla <select id="squad"></select></label>
           <label class="full">Escudo propio (solo si no carga el oficial) <input type="file" id="crestFile" accept="image/*"></label>
-          <button class="full" id="research">Buscar de nuevo</button>
         </div>
       </details>
     </fieldset>
@@ -202,7 +199,7 @@ dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
         <label data-t="result">Goles Xerez <input id="gf" inputmode="numeric"></label>
         <label data-t="result">Goles rival <input id="ga" inputmode="numeric"></label>
         <label class="full" data-t="result">Goleadores <input id="scorers"></label>
-        <label class="full" data-t="stat">Dato <select id="statKey"><option value="goals">Goles</option><option value="assists">Asistencias</option><option value="apps">Partidos</option><option value="minutes">Minutos</option><option value="rating">Nota media</option><option value="custom">Personalizado</option></select></label>
+        <label class="full" data-t="stat">Dato <select id="statKey"><option value="goals">Goles</option><option value="apps">Partidos</option><option value="starts">Titularidades</option><option value="minutes">Minutos</option><option value="called">Convocatorias</option><option value="custom">Personalizado</option></select></label>
         <label data-t="stat">Número <input id="statN"></label>
         <label data-t="stat">Qué significa <input id="statL"></label>
         <label class="full" data-t="stat">Detalle <input id="statS"></label>
@@ -243,27 +240,27 @@ const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','di
 // lo que no se sabe (horas sin confirmar, estadísticas de Rubén, goleadores) se deja vacío.
 const SNAP_DATE='28 nov 2026';
 const SNAP={
-  team:{id:1315047,name:'Xerez Deportivo FC',league:'Tercera Federación · Grupo 10',venue:'Estadio Municipal de Chapín'},
+  team:{id:12717,logo:null,name:'Xerez Deportivo FC',league:'Tercera Federación · Grupo 10',venue:'Estadio Municipal de Chapín'},
   upcoming:[
-    {home:false,opp:'CD Utrera',oppId:0,date:'2026-11-29',time:'12:00',venue:'Estadio San Juan Bosco',comp:'Tercera Federación · J13'},
-    {home:true,opp:'Cádiz CF Mirandilla',oppId:0,date:'2026-12-06',time:'',venue:'',comp:'Tercera Federación · J14'},
-    {home:false,opp:'RB Linense',oppId:0,date:'2026-12-08',time:'',venue:'',comp:'Tercera Federación · J15'},
-    {home:true,opp:'Córdoba CF B',oppId:0,date:'2026-12-13',time:'',venue:'',comp:'Tercera Federación · J16'},
-    {home:false,opp:'AD Ceuta FC B',oppId:0,date:'2026-12-20',time:'',venue:'',comp:'Tercera Federación · J17'}],
-  last:{home:true,opp:'CD Pozoblanco',oppId:0,gf:6,ga:2,date:'2026-11-22',scorers:'',rubenGoals:[]},
+    {home:false,opp:'CD Utrera',oppId:null,date:'2026-11-29',time:'12:00',venue:'Estadio San Juan Bosco',comp:'Tercera Federación · J13'},
+    {home:true,opp:'Cádiz CF Mirandilla',oppId:null,date:'2026-12-06',time:'',venue:'',comp:'Tercera Federación · J14'},
+    {home:false,opp:'RB Linense',oppId:null,date:'2026-12-08',time:'',venue:'',comp:'Tercera Federación · J15'},
+    {home:true,opp:'Córdoba CF B',oppId:null,date:'2026-12-13',time:'',venue:'',comp:'Tercera Federación · J16'},
+    {home:false,opp:'AD Ceuta FC B',oppId:null,date:'2026-12-20',time:'',venue:'',comp:'Tercera Federación · J17'}],
+  last:{home:true,opp:'CD Pozoblanco',oppId:null,gf:6,ga:2,date:'2026-11-22',scorers:'',rubenGoals:[]},
   table:[['Dos Hermanas CF 1971',26,12,15],['San Roque de Lepe',26,12,12],['Real Betis C',23,12,10],['Xerez Deportivo',22,12,6],['Portuense',21,12,8],['Tomares',20,12,2],['Utrera',19,11,-3],['Egabrense',17,12,2],['AD Ceuta FC B',15,12,-1],['Cádiz B',13,12,0],['Córdoba B',13,11,-1],['R.B. Linense',13,12,-2],['Pozoblanco',13,12,-3],['Sevilla C',12,12,-6],['Chiclana CF',12,12,-6],['Conil',12,12,-11],['Recreativo de Huelva B',8,12,-15],['Bollullos',7,12,-7]]
-    .map(([name,pts,pj,dg],i)=>({rank:i+1,name,id:name==='Xerez Deportivo'?1315047:-1-i,pts,pj,dg})),
+    .map(([name,pts,pj,dg],i)=>({rank:i+1,name,id:name==='Xerez Deportivo'?12717:-1-i,logo:null,pts,pj,dg})),
   form:['W','W','D','D','W'],
-  player:{name:'Rubén Cabeza',goals:null,assists:null,apps:null,minutes:null,rating:null,shirt:'',position:'Mediapunta',season:'2026/2027'}
+  player:{name:'Rubén Cabeza',goals:null,apps:null,starts:null,minutes:null,called:null,yellow:null,shirt:'',position:'Mediapunta',season:'2026/2027'}
 };
 SNAP.next=SNAP.upcoming[0];
 let D=SNAP,LIVE=false;
 
-const DEF={style:'pro',amb:true,tpl:'match',fmt:'post',pal:'primera',k1:'#ffffff',k2:'#1f4fd1',fx:'duo',q:'1',name:'Rubén Cabeza',num:'',handle:'',rival:'',oppId:0,comp:'',home:'1',date:'',time:'',venue:'',lastOpp:'',lastOppId:0,lastHome:'1',gf:'',ga:'',scorers:'',statKey:'goals',statN:'',statL:'',statS:'',gTitle:'¡Gol azulino!',gMin:'',cfgTeam:'Xerez Deportivo',cfgPlayer:'Rubén Cabeza',teamId:1315047,playerId:0,pick:0};
-const FIELDS=['name','num','handle','rival','comp','home','date','time','venue','lastOpp','lastHome','gf','ga','scorers','statKey','statN','statL','statS','gTitle','gMin','fx','q','cfgTeam','cfgPlayer','k1','k2'];
+const DEF={style:'pro',amb:true,tpl:'match',fmt:'post',pal:'primera',k1:'#ffffff',k2:'#1f4fd1',fx:'duo',q:'1',name:'Rubén Cabeza',num:'',handle:'',rival:'',oppId:null,comp:'',home:'1',date:'',time:'',venue:'',lastOpp:'',lastOppId:null,lastHome:'1',gf:'',ga:'',scorers:'',statKey:'goals',statN:'',statL:'',statS:'',gTitle:'¡Gol azulino!',gMin:'',playerId:0,pick:0};
+const FIELDS=['name','num','handle','rival','comp','home','date','time','venue','lastOpp','lastHome','gf','ga','scorers','statKey','statN','statL','statS','gTitle','gMin','fx','q','k1','k2'];
 let S={...DEF};
-try{Object.assign(S,JSON.parse(localStorage.getItem('posterXerez4')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('posterXerez4',JSON.stringify(S))}catch(e){}};
+try{Object.assign(S,JSON.parse(localStorage.getItem('posterXerez5')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('posterXerez5',JSON.stringify(S))}catch(e){}};
 let img=null,cut=false,zoom=1,ox=0,oy=0;
 
 // ---------- controles ----------
@@ -276,7 +273,7 @@ function seg(id,key){
 ['tpl','fmt','pal','style'].forEach(k=>seg(k,k));
 const syncInputs=()=>FIELDS.forEach(f=>{$(f).value=S[f]??''});
 FIELDS.forEach(f=>$(f).addEventListener('input',()=>{S[f]=$(f).value;
-  if(f==='rival')S.oppId=0;if(f==='lastOpp')S.lastOppId=0;if(f==='statKey')applyStat();if(f==='statN'||f==='statL')S.statKey='custom';
+  if(f==='rival')S.oppId=null;if(f==='lastOpp')S.lastOppId=null;if(f==='statKey')applyStat();if(f==='statN'||f==='statL')S.statKey='custom';
   draw();save()}));
 $('amb').checked=!!S.amb;$('amb').addEventListener('change',e=>{S.amb=e.target.checked;draw();save()});
 const PN={primera:'1ª equipación 2026/27 · azul royal con cuello y puños blancos',segunda:'2ª equipación 2026/27 · granate con detalles oro y crema',tercera:'3ª equipación · elige sus dos colores',noche:'Noche · azul eléctrico',oro:'Azul royal con detalles oro'};
@@ -319,69 +316,145 @@ cv.addEventListener('pointermove',e=>{if(!drag)return;const r=cv.getBoundingClie
 cv.addEventListener('pointerup',()=>drag=null);
 cv.addEventListener('wheel',e=>{if(!img)return;e.preventDefault();zoom=Math.min(3,Math.max(.5,zoom-e.deltaY*.001));$('zoom').value=zoom;draw()},{passive:false});
 
-// ---------- datos en vivo (FotMob a través del Worker) ----------
+// ---------- datos en vivo: La Preferente (lapreferente.com) a través del Worker ----------
+// FotMob no cubre la Tercera Federación; La Preferente sí (calendario con horas, clasificación, escudos y plantilla
+// con partidos, minutos y goles). Los lectores de HTML son copia de los de GoalVision (apps/goalvision/src/data/lapreferente.js).
+const LP={team:12717,comp:26702,player:228987}; // Xerez D.F.C. · Tercera Federación Grupo 10 · Rubén Cabeza
+const SITE='https://www.lapreferente.com';
+const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const abs = (src) => (!src ? null : /^https?:/.test(src) ? src : `${SITE}/${String(src).replace(/^\//, '')}`);
+const leafRows = (d) => [...d.querySelectorAll('tr')].filter((r) => !r.querySelector('table'));
+const intOf = (s) => { const n = parseInt(String(s || '').replace(/\./g, ''), 10); return Number.isNaN(n) ? 0 : n; };
+const lpNorm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const teamKey = (s) => lpNorm(s).replace(/\b(cf|cd|fc|ud|sd|ad|rb|rc|club|deportivo|futbol|de|del|la|el|c|f|d|sad)\b/g, ' ').replace(/\s+/g, ' ').trim();
+const fromDmy = (s) => { const m = String(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], 11)) : null; };
+const MONTHS = { enero: 0, febrero: 1, marzo: 2, abril: 3, mayo: 4, junio: 5, julio: 6, agosto: 7, septiembre: 8, setiembre: 8, octubre: 9, noviembre: 10, diciembre: 11 };
+const DOW = { L: 1, M: 2, X: 3, J: 4, V: 5, S: 6, D: 0 };
+/** Fecha y hora local de Madrid → ISO (aprox. del cambio horario: invierno +1, verano +2) */
+function madridIso(y, mo, d, h = 12, mi = 0) {
+  const probe = new Date(Date.UTC(y, mo, d, 12));
+  const summer = probe > lastSunday(y, 2) && probe < lastSunday(y, 9);
+  return new Date(Date.UTC(y, mo, d, h - (summer ? 2 : 1), mi)).toISOString();
+}
+function lastSunday(y, m) { const d = new Date(Date.UTC(y, m + 1, 0, 12)); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d; }
+function parseStandings(d) {
+  const head = leafRows(d).find((r) => /\bPT\b/.test(r.textContent) && /\bPJ\b/.test(r.textContent) && /Equipo/.test(r.textContent));
+  if (!head) return [];
+  const rows = [...head.closest('table').rows].filter((r) => r !== head && r.querySelector('a[href^="E"]'));
+  return rows.map((r) => {
+    const a = r.querySelector('a[href^="E"]'); const tid = Number((a.getAttribute('href').match(/^E(\d+)/) || [])[1]);
+    const name = clean(r.querySelector('span.size12')?.textContent || a.textContent);
+    const nums = [...r.cells].map((c) => clean(c.textContent)).filter((t) => /^[+-]?\d+$/.test(t)).map(Number);
+    // nums: [pos, PT, PJ, PG, PE, PP, GF, GC, DG, ...]
+    const [pos, pt, pj, pg, pe, pp, gf, gc] = nums;
+    const form = [...r.querySelectorAll('[class^="clasifEvolucion"]')].map((x) => (/Gana/.test(x.className) ? 'W' : /Pierde/.test(x.className) ? 'L' : 'D')).join('');
+    return { rank: pos, team: { id: tid, name, logo: abs(r.querySelector('img')?.getAttribute('src')) }, points: pt, played: pj, win: pg, draw: pe, lose: pp, gf, ga: gc, diff: gf - gc, form: form || null,
+      description: r.cells[0]?.getAttribute('title') || null };
+  });
+}
+function parseJornadas(d) {
+  const seen = new Map();
+  for (const t of d.querySelectorAll('table')) {
+    const h = clean(t.rows[0]?.textContent);
+    const m = h.match(/JORNADA\s+(\d+)\s*-\s*(\d{1,2}\/\d{1,2}\/\d{4})/i);
+    if (!m || t.querySelector('table') || seen.has(+m[1])) continue;
+    const matches = [];
+    for (const r of [...t.rows].slice(1)) {
+      if (r.cells.length < 3) continue;
+      const on = r.getAttribute('onclick') || '';
+      const pm = on.match(/P(\d+)C(\d+)/);
+      const res = clean(r.cells[1].textContent);
+      const sc = res.match(/^(\d+)\s*-\s*(\d+)$/);
+      const tm = res.match(/^([LMXJVSD])-(\d{1,2}):(\d{2})/);
+      matches.push({ id: pm ? Number(pm[1]) : null, home: { name: clean(r.cells[0].textContent), logo: abs(r.cells[0].querySelector('img')?.getAttribute('src')) },
+        away: { name: clean(r.cells[2].textContent), logo: abs(r.cells[2].querySelector('img')?.getAttribute('src')) },
+        hg: sc ? +sc[1] : null, ag: sc ? +sc[2] : null, played: !!sc, day: tm?.[1] || null, time: tm ? `${tm[2].padStart(2, '0')}:${tm[3]}` : null, note: !sc && !tm && res !== '-' ? res : null });
+    }
+    seen.set(+m[1], { n: +m[1], date: fromDmy(m[2]), matches });
+  }
+  return [...seen.values()].sort((a, b) => a.n - b.n);
+}
+function parseSquad(d) {
+  const out = [];
+  for (const r of leafRows(d)) {
+    const a = r.querySelector('a[href^="J"]'); if (!a || r.cells.length < 10) continue;
+    const id = Number((a.getAttribute('href').match(/^J(\d+)/) || [])[1]);
+    const spans = [...a.querySelectorAll('span')].map((s) => clean(s.textContent));
+    const cells = [...r.cells].map((c) => clean(c.textContent));
+    const nums = cells.slice(-7).map(intOf); // PC PJ PT Min Goles TA TR
+    if (out.some((p) => p.id === id)) continue;
+    out.push({ id, name: spans[0] || clean(a.textContent), fullName: spans[1] || '', number: intOf(clean(r.querySelector('#plantillaDorsal')?.textContent)) || null, pos: cells[3] || '', age: intOf(cells[5]) || null,
+      called: nums[0], apps: nums[1], starts: nums[2], minutes: nums[3], goals: nums[4], yellow: nums[5], red: nums[6], photo: abs(r.querySelector('img')?.getAttribute('src'))?.replace('-mini', '') + '|' + abs(r.querySelector('img')?.getAttribute('src')) });
+  }
+  return out;
+}
+function kickoff(j, m) {
+  const base = j.date ? new Date(j.date) : new Date();
+  if (m.day) { const want = DOW[m.day]; let diff = want - base.getUTCDay(); if (diff > 1) diff -= 7; if (diff < -5) diff += 7; base.setUTCDate(base.getUTCDate() + diff); }
+  const [h, mi] = (m.time || '12:00').split(':').map(Number);
+  return madridIso(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), h, mi);
+}
+const lpImg=u=>'/api/lpimg?u='+encodeURIComponent(u);
 const CRESTS={};
 let crestOwn=null;
-function crest(id){if(crestOwn&&(id===D.team.id))return crestOwn;if(!(id>0))return null;if(!CRESTS[id]){const i=new Image();i.onload=()=>draw();i.src='/api/img/team/'+id;CRESTS[id]=i}const i=CRESTS[id];return i.complete&&i.naturalWidth?i:null}
-const fm=async p=>{const r=await fetch('/api/fm/'+p);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
-const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
-const score=s=>{const m=String(s||'').match(/(\d+)\s*-\s*(\d+)/);return m?[+m[1],+m[2]]:[null,null]};
-const short=n=>String(n||'').split(' ').slice(-1)[0];
+function crest(key){if(crestOwn&&key&&key===D.team.logo)return crestOwn;if(!key||typeof key!=='string')return null;
+  if(!CRESTS[key]){const i=new Image();i.onload=()=>draw();i.src=lpImg(key);CRESTS[key]=i}const i=CRESTS[key];return i.complete&&i.naturalWidth?i:null}
+async function lpDoc(path){const r=await fetch('/api/lp/'+path);if(!r.ok)throw new Error('La Preferente '+r.status);
+  const buf=await r.arrayBuffer(),ct=r.headers.get('content-type')||'';
+  return new DOMParser().parseFromString(new TextDecoder(/utf-8/i.test(ct)?'utf-8':'windows-1252').decode(buf),'text/html')}
+async function lpTimes(n){const d=await lpDoc(`index.php?comp=${LP.comp}&accion=&jor=${n}`),out=new Map();
+  for(const r of d.querySelectorAll('tr[onclick*="window.location=\'P"]')){const pm=(r.getAttribute('onclick')||'').match(/P(\d+)C/),c=clean(r.cells[1]?.textContent),tm=c.match(/^([LMXJVSD])-(\d{1,2}):(\d{2})/);
+    if(pm&&tm)out.set(Number(pm[1]),{day:tm[1],time:`${tm[2].padStart(2,'0')}:${tm[3]}`})}return out}
+const pretty=s=>String(s||'').toLowerCase().replace(/(^|[\s-])\S/g,x=>x.toUpperCase());
+const shortName=p=>p.fullName?pretty(p.fullName.split(' ').slice(0,2).join(' ')):pretty(p.name);
 
 async function loadData(){
   setStatus(false,'Cargando datos…');
   try{
-    if(!S.teamId){
-      const s=await fm('search/suggest?term='+encodeURIComponent(S.cfgTeam)+'&lang=es');
-      const t=(Array.isArray(s)?s:[]).flatMap(g=>g.suggestions||[]).find(x=>x.type==='team');
-      if(!t)throw new Error('Equipo no encontrado');S.teamId=+t.id;
-    }
-    const tid=S.teamId,j=await fm('teams?id='+tid),now=Date.now();
-    const fx=(j.fixtures?.allFixtures?.fixtures||[]).filter(m=>!/friendl|amistoso/i.test(m.tournament?.name||'')).map(m=>{
-      const [a,b]=score(m.status?.scoreStr),home=+m.home?.id===tid,hs=m.home?.score??a,as=m.away?.score??b;
-      return{id:+m.id,date:m.status?.utcTime,time:dTime(m.status?.utcTime),venue:home?'':'',fin:!!m.status?.finished,canc:!!m.status?.cancelled,home,opp:home?m.away?.name:m.home?.name,oppId:+(home?m.away?.id:m.home?.id),gf:home?hs:as,ga:home?as:hs,comp:m.tournament?.name||''}});
-    const fut=fx.filter(m=>!m.fin&&!m.canc&&Date.parse(m.date)>now-3*36e5).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
-    const past=fx.filter(m=>m.fin&&m.gf!=null).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
-    const T0=j.table?.[0]?.data,tabs=T0?(T0.tables?.length?T0.tables:[T0]):[];
-    const tb=tabs.find(x=>(x.table?.all||[]).some(r=>+r.id===tid))||tabs[0];
-    const table=(tb?.table?.all||[]).map(r=>({rank:r.idx,name:r.name,id:+r.id,pts:r.pts,pj:r.played,dg:r.goalConDiff}));
-    const squad=(j.squad?.squad||[]).filter(g=>g.title!=='coach').flatMap(g=>(g.members||[]).map(p=>({id:+p.id,name:p.name,num:p.shirtNumber??''})));
-    fillSquad(squad);
-    const nd={team:{id:tid,name:j.details?.name||S.cfgTeam,league:j.details?.primaryLeagueName||'',venue:j.overview?.venue?.widget?.name||''},
-      next:fut[0]||null,upcoming:fut.slice(0,5),table,form:past.slice(0,5).reverse().map(m=>m.gf>m.ga?'W':m.gf<m.ga?'L':'D'),last:past[0]||null,player:null};
-    if(!S.playerId){const k=norm(S.cfgPlayer).split(' ');const p=squad.find(p=>k.every(w=>norm(p.name).includes(w)))||squad.find(p=>norm(p.name).includes(k[k.length-1]));if(p)S.playerId=p.id}
-    if(S.playerId){
-      const P=await fm('playerData?id='+S.playerId),ml=P.mainLeague||{};
-      const st=(...ks)=>{for(const k of ks){const s=(ml.stats||[]).find(x=>x.localizedTitleId===k||x.title===k);if(s)return parseFloat(s.value)||0}return 0};
-      const info=k=>P.playerInformation?.find(x=>x.title===k||x.translationKey===k)?.value;
-      const pos=P.positionDescription?.positions?.find(x=>x.isMainPosition)?.strPos||P.positionDescription?.primaryPosition;
-      nd.player={name:P.name,goals:st('goals'),assists:st('assists'),apps:st('matches_uppercase'),minutes:st('minutes_played'),rating:st('rating')||null,
-        shirt:String(info('Shirt')?.fallback??squad.find(x=>x.id===S.playerId)?.num??''),position:{goalkeeper:'Portero',defender:'Defensa',midfielder:'Centrocampista',attacker:'Delantero'}[String(pos?.key||'').toLowerCase()]||pos?.label||'',season:ml.season||''};
-    }
-    nd.upcoming.forEach(f=>{if(f.home)f.venue=nd.team.venue});
-    if(nd.last){
-      try{
-        const md=await fm('matchDetails?matchId='+nd.last.id);
-        const ev=(md?.content?.matchFacts?.events?.events||[]).filter(e=>e.type==='Goal'&&!e.isPenaltyShootoutEvent&&e.isHome===nd.last.home);
-        nd.last.scorers=ev.map(e=>`${short(e.nameStr||e.fullName)} ${e.time}'${e.ownGoal?' (p.p.)':''}`).join(' · ');
-        nd.last.rubenGoals=ev.filter(e=>S.playerId&&+e.playerId===S.playerId).map(e=>e.time);
-      }catch(e){nd.last.scorers='';nd.last.rubenGoals=[]}
-    }
-    D=nd;LIVE=true;if(S.pick>=nd.upcoming.length)S.pick=0;save();
-    setStatus(true,'Conectado · datos de FotMob actualizados '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}));
-  }catch(e){D=SNAP;LIVE=false;setStatus(false,`Sin conexión con FotMob: muestro los datos reales guardados del ${SNAP_DATE}.`)}
+    const [cd,td]=await Promise.all([lpDoc(`C${LP.comp}-1/x/calendario.html`),lpDoc(`E${LP.team}C${LP.comp}-1/x`)]);
+    const J=parseJornadas(cd),ST=parseStandings(cd);
+    if(!J.length||!ST.length)throw new Error('calendario vacío');
+    const meRow=ST.find(s=>s.team.id===LP.team),myKey=teamKey(meRow?.team.name||'Xerez Deportivo');
+    const isMe=t=>teamKey(t.name)===myKey;
+    const rowOf=t=>ST.find(s=>teamKey(s.team.name)===teamKey(t.name))?.team;
+    const teamLogo=abs([...td.querySelectorAll('img')].find(i=>/imagenes\/escudos\/escudo-/.test(i.getAttribute('src')||'')&&!/thumbs/.test(i.getAttribute('src')))?.getAttribute('src'))||meRow?.team.logo||null;
+    const fx=[];
+    for(const j of J)for(const mt of j.matches){if(!isMe(mt.home)&&!isMe(mt.away))continue;const home=isMe(mt.home),o=home?mt.away:mt.home;
+      fx.push({j,mt,home,opp:rowOf(o)?.name||o.name,oppId:o.logo||rowOf(o)?.logo||null,played:mt.played,gf:home?mt.hg:mt.ag,ga:home?mt.ag:mt.hg,note:mt.note})}
+    const past=fx.filter(f=>f.played).sort((a,b)=>b.j.n-a.j.n);
+    const fut=fx.filter(f=>!f.played&&!/aplaz|susp/i.test(f.note||'')).sort((a,b)=>a.j.n-b.j.n).slice(0,5);
+    const times=new Map();
+    await Promise.all([...new Set(fut.map(f=>f.j.n))].map(async n=>{try{(await lpTimes(n)).forEach((v,k)=>times.set(k,v))}catch(e){}}));
+    const up=fut.map(f=>{const t=f.mt.time?{day:f.mt.day,time:f.mt.time}:times.get(f.mt.id)||{};
+      return{home:f.home,opp:f.opp,oppId:f.oppId,date:kickoff(f.j,{...f.mt,...t}),time:t.time||'',venue:f.home?'Estadio Municipal de Chapín':'',comp:`Tercera Federación · J${f.j.n}`}});
+    const squad=parseSquad(td);
+    fillSquad(squad.map(p=>({id:p.id,name:shortName(p),num:p.number??''})));
+    const pl=squad.find(p=>p.id===S.playerId)||squad.find(p=>p.id===LP.player)||squad.find(p=>/cabeza/i.test(p.fullName+' '+p.name));
+    if(pl&&!S.playerId)S.playerId=pl.id;
+    const L0=past[0];
+    D={team:{id:LP.team,logo:teamLogo,name:'Xerez Deportivo FC',league:'Tercera Federación · Grupo 10',venue:'Estadio Municipal de Chapín'},
+      upcoming:up,next:up[0]||null,
+      last:L0?{home:L0.home,opp:L0.opp,oppId:L0.oppId,gf:L0.gf,ga:L0.ga,scorers:'',rubenGoals:[]}:null,
+      table:ST.map(s=>({rank:s.rank,name:s.team.name,id:s.team.id,logo:s.team.logo,pts:s.points,pj:s.played,dg:s.diff})),
+      form:past.slice(0,5).reverse().map(f=>f.gf>f.ga?'W':f.gf<f.ga?'L':'D'),
+      player:pl?{name:shortName(pl),goals:pl.goals,apps:pl.apps,starts:pl.starts,minutes:pl.minutes,called:pl.called,yellow:pl.yellow,
+        shirt:pl.number?String(pl.number):'',position:pl.pos||'',season:'2026/2027'}:null};
+    LIVE=true;if((S.pick||0)>=up.length)S.pick=0;save();
+    setStatus(true,'Conectado · datos de La Preferente actualizados a las '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}));
+  }catch(e){D=SNAP;LIVE=false;setStatus(false,`Sin conexión con La Preferente (${e.message}): muestro los datos reales guardados del ${SNAP_DATE}.`)}
   fill();renderLive();draw();
 }
 function setStatus(ok,t){$('dot').classList.toggle('ok',ok);$('stat').textContent=t}
 function fillSquad(sq){const sel=$('squad');$('squadWrap').hidden=!sq.length;
   sel.innerHTML='<option value="">—</option>'+sq.map(p=>`<option value="${p.id}">${esc(p.name)}${p.num!==''?' · '+esc(p.num):''}</option>`).join('');
   sel.value=S.playerId||''}
-$('squad').addEventListener('change',e=>{S.playerId=+e.target.value||0;S.cfgPlayer=e.target.selectedOptions[0].textContent.split(' · ')[0];syncInputs();loadData()});
+$('squad').addEventListener('change',e=>{S.playerId=+e.target.value||0;loadData()});
 $('refresh').addEventListener('click',loadData);
 $('resetData').addEventListener('click',()=>{fill();draw();save()});
-$('crestDl').addEventListener('click',async()=>{try{const r=await fetch('/api/img/team/'+(D.team.id||1315047));if(!r.ok)throw 0;const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='escudo-xerez-deportivo.png';document.body.appendChild(a);a.click();a.remove();$('crestMsg').textContent='Escudo descargado.'}catch(e){$('crestMsg').textContent='El escudo se descarga desde FotMob cuando la app está en tu servidor; aquí no hay conexión.'}});
+$('crestDl').addEventListener('click',async()=>{try{if(!D.team.logo)throw 0;const r=await fetch(lpImg(D.team.logo));if(!r.ok)throw 0;
+  const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='escudo-xerez-deportivo.png';document.body.appendChild(a);a.click();a.remove();$('crestMsg').textContent='Escudo descargado.'}
+  catch(e){$('crestMsg').textContent='El escudo se descarga de La Preferente cuando hay conexión; ahora no se ha podido.'}});
 $('crestFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{crestOwn=i;draw()};i.src=r.result};r.readAsDataURL(f)});
-$('research').addEventListener('click',()=>{S.teamId=norm(S.cfgTeam)==='xerez deportivo'?1315047:0;S.playerId=0;loadData()});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dDay=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short',timeZone:'Europe/Madrid'}).replace(/[.,]/g,'')};
 const dTime=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'})};
@@ -397,27 +470,27 @@ function fill(){
   syncInputs();
 }
 function applyStat(quiet){
-  const p=D.player||{},L={goals:'Goles esta temporada',assists:'Asistencias esta temporada',apps:'Partidos jugados',minutes:'Minutos en el campo',rating:'Nota media'};
+  const p=D.player||{},L={goals:'Goles esta temporada',apps:'Partidos jugados',starts:'Partidos de titular',minutes:'Minutos en el campo',called:'Convocatorias'};
   if(S.statKey==='custom')return;
   S.statN=p[S.statKey]==null?'':String(p[S.statKey]);S.statL=L[S.statKey];S.statS=`${D.team.league||''}${p.season?' · '+p.season:''}`;
   if(!quiet)syncInputs();
 }
 function renderRivals(){
   const L=D.upcoming||[];
-  $('rivals').innerHTML=L.length?L.map((f,i)=>`<button data-i="${i}" aria-pressed="${i===(S.pick||0)}">${f.oppId>0?`<img src="/api/img/team/${f.oppId}" alt="">`:`<span class="ini">${esc(initials(f.opp))}</span>`}<b>${esc(f.opp)}</b><small>${esc(dDay(f.date))}${f.time?' · '+esc(f.time):''}</small><small>${f.home?'En casa':'Fuera'}</small></button>`).join(''):'<p class="note">No hay partidos próximos.</p>';
+  $('rivals').innerHTML=L.length?L.map((f,i)=>`<button data-i="${i}" aria-pressed="${i===(S.pick||0)}">${f.oppId?`<img src="${esc(lpImg(f.oppId))}" alt="">`:`<span class="ini">${esc(initials(f.opp))}</span>`}<b>${esc(f.opp)}</b><small>${esc(dDay(f.date))}${f.time?' · '+esc(f.time):''}</small><small>${f.home?'En casa':'Fuera'}</small></button>`).join(''):'<p class="note">No hay partidos próximos.</p>';
 }
 $('rivals').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.pick=+b.dataset.i;fill();renderRivals();if(!['match','callup'].includes(S.tpl)){S.tpl='match';document.querySelectorAll('#tpl button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v==='match'));ui()}draw();save()});
 const initials=n=>String(n||'?').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ]/g,'').split(' ').filter(w=>w.length>2&&!/^(club|de|del|cf|cd|fc|ud|ad|rb)$/i.test(w)).map(w=>w[0].toUpperCase()).join('').slice(0,2)||'?';
 function renderLive(){renderRivals();
   const ini=n=>`<span class="ini">${esc(String(n||'?').replace(/[^A-Za-zÁÉÍÓÚÑ ]/g,'').split(' ').filter(w=>w.length>2).map(w=>w[0]).join('').slice(0,2)||'?')}</span>`;
-  const logo=(id,n)=>id>0?`<img src="/api/img/team/${id}" alt="" onerror="this.remove()">`:ini(n);
+  const logo=(id,n)=>id?`<img src="${esc(lpImg(id))}" alt="">`:ini(n);
   const n=D.next,l=D.last,p=D.player,me=D.table.find(r=>r.id===D.team.id),v=x=>x==null?'–':x;
   $('live').innerHTML=[
     
     l?`<div class="card"><h3>Último resultado</h3><div class="vs">${logo(l.oppId,l.opp)}<span class="big">${l.gf}–${l.ga}</span></div>${l.home?'vs':'en'} ${esc(l.opp)}</div>`:'',
     me?`<div class="card"><h3>Clasificación</h3><div class="big">${me.rank}º · ${esc(me.pts)} pts</div>${esc(D.team.league)}</div>`:'',
-    p?`<div class="card"><h3>${esc(p.name)}</h3><div class="big">${v(p.goals)} G · ${v(p.assists)} A</div>${p.goals==null?'Estadísticas: se cargan con FotMob':`${v(p.apps)} partidos · ${v(p.minutes)} min`}</div>`:'<div class="card"><h3>Jugador</h3>No encontrado: elígelo en «Equipo y jugador».</div>'
-  ].join('')+(LIVE?'':`<p class="note" style="grid-column:1/-1">Datos reales guardados del ${SNAP_DATE} (calendario de futbolme.com y clasificación de JerezNews). Los escudos y las estadísticas de Rubén salen cuando la app está en tu servidor.</p>`);
+    p?`<div class="card"><h3>${esc(p.name)}</h3><div class="big">${v(p.goals)} goles · ${v(p.apps)} PJ</div>${p.goals==null?'Estadísticas: se cargan de La Preferente':`${v(p.starts)} de titular · ${v(p.minutes)} min`}</div>`:'<div class="card"><h3>Jugador</h3>No encontrado: elígelo en «Equipo y jugador».</div>'
+  ].join('')+(LIVE?'':`<p class="note" style="grid-column:1/-1">Datos reales guardados del ${SNAP_DATE} (calendario de futbolme.com y clasificación de JerezNews). Los escudos y las estadísticas de Rubén salen al conectar con La Preferente.</p>`);
 }
 
 // ---------- dibujo ----------
@@ -617,10 +690,10 @@ function shield(x,y,s,name){ctx.save();ctx.beginPath();ctx.moveTo(x,y);ctx.lineT
   ctx.globalAlpha=1;txt(ini,x+s/2,y+s*.62,'a',s*.42,'#fff','center');ctx.restore()}
 function crestAt(id,name,x,y,s){const i=crest(id);if(i){const r=Math.min(s/i.naturalWidth,s/i.naturalHeight),dw=i.naturalWidth*r,dh=i.naturalHeight*r;
   ctx.save();ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=14*u;ctx.drawImage(i,x+(s-dw)/2,y+(s-dh)/2,dw,dh);ctx.restore()}else shield(x+s*.06,y,s*.88,name)}
-const US=()=>({name:'XEREZ DFC',id:D.team.id});
+const US=()=>({name:'XEREZ DFC',id:D.team.logo});
 
 // --- piezas comunes ---
-function header(){let hx=m;const s=110*u;if(crest(D.team.id)||!LIVE||crestOwn){crestAt(D.team.id,'Xerez DFC',m,m*.7,s);hx=m+s+20*u}
+function header(){let hx=m;const s=110*u;if(crest(D.team.logo)||!LIVE||crestOwn){crestAt(D.team.logo,'Xerez DFC',m,m*.7,s);hx=m+s+20*u}
   sp(3*u);txt(up(D.team.name&&LIVE?D.team.name:'Xerez Deportivo FC'),hx,m*.8+50*u,'b',44*u,T.ink,'left',W*.6);
   sp(1*u);txt(up(S.comp),hx,m*.8+94*u,'b',30*u,T.acc,'left',W*.55);sp(0);
   ctx.save();ctx.translate(m*.55,H*.62);ctx.rotate(-Math.PI/2);sp(6*u);txt(up(S.name),0,0,'b',34*u,hexA(T.ink,.85),'left',H*.4);ctx.restore();sp(0)}
@@ -657,7 +730,7 @@ function cGoal(){const home=S.lastHome==='1';
 function cStat(){sp(3*u);txt(S.statS||'',m,BOT+30*u,'b',40*u,T.ink,'left',w);sp(0);
   const lines=wrap(up(S.statL),96*u);let y=BOT-40*u;for(let i=lines.length-1;i>=0;i--){txt(lines[i],m,y,'a',96*u,T.ink,'left',w);y-=104*u}
   const n=S.statN||'–',s=fit(n,'a',(S.style==='pro'||cut)?300*u:460*u,w);txt(n,m-10*u,y,'a',s,T.acc)}
-function cSeason(){const p=D.player||SNAP.player,st=[['Goles',p.goals],['Asistencias',p.assists],['Partidos',p.apps],['Minutos',p.minutes],['Nota',p.rating!=null?Number(p.rating).toFixed(1):'–'],['Dorsal',S.num||'–']];
+function cSeason(){const p=D.player||SNAP.player,st=[['Goles',p.goals],['Partidos',p.apps],['Titular',p.starts],['Minutos',p.minutes],['Convocado',p.called],['Dorsal',S.num||'–']];
   const cols=W>H?6:3,gap=16*u,tw=(w-gap*(cols-1))/cols,th=170*u,rows=Math.ceil(st.length/cols),top=BOT+40*u-rows*th-(rows-1)*gap;
   st.forEach(([l,v],i)=>{const x=m+(i%cols)*(tw+gap),y=top+Math.floor(i/cols)*(th+gap);rr(x,y,tw,th,14*u);ctx.fillStyle=i===0?T.acc:hexA(T.light?T.main:mix(T.main==='#ffffff'?T.tint:T.main,.5),.85);ctx.fill();
     ctx.lineWidth=2*u;ctx.strokeStyle=hexA('#ffffff',.25);ctx.stroke();const c=i===0?(T.light?'#fff':T.bg):'#fff';
@@ -669,7 +742,7 @@ function cTable(){const tb=D.table||[];if(!tb.length){txt('Sin clasificación',m
   const rows=tb.slice(start,start+n),rh=(W>H?66:62)*u,top=BOT+30*u-n*rh,rw=w;
   sp(2*u);[['PJ',rw-200*u],['DG',rw-110*u],['PTS',rw-10*u]].forEach(([t,x])=>txt(t,m+x,top-14*u,'b',26*u,hexA(T.ink,.7),'right'));sp(0);
   rows.forEach((r,k)=>{const y=top+k*rh,me=r.id===D.team.id;rr(m,y+4*u,rw,rh-8*u,10*u);ctx.fillStyle=me?T.acc:hexA(T.light?T.main:mix(T.main==='#ffffff'?T.tint:T.main,.5),k%2?.55:.8);ctx.fill();
-    const c=me?(T.light?'#fff':T.bg):'#fff',by=y+rh*.68;txt(String(r.rank),m+44*u,by,'a',36*u,c,'center');crestAt(r.id,r.name,m+80*u,y+10*u,rh-20*u);
+    const c=me?(T.light?'#fff':T.bg):'#fff',by=y+rh*.68;txt(String(r.rank),m+44*u,by,'a',36*u,c,'center');crestAt(r.logo,r.name,m+80*u,y+10*u,rh-20*u);
     txt(up(r.name),m+80*u+rh,by,'b',34*u,c,'left',rw-80*u-rh-230*u);[[r.pj,rw-200*u],[r.dg>0?'+'+r.dg:r.dg,rw-110*u],[r.pts,rw-10*u]].forEach(([v,x],j)=>txt(String(v??''),m+x,by,j===2?'a':'b',j===2?40*u:32*u,c,'right'))});
   const ty=top-60*u,s=txt('CLASIFICACIÓN',m,ty,'a',120*u,T.ink,'left',w*.7);
   const f=D.form||[];f.forEach((r,k)=>{const cx=m+w-(f.length-k)*56*u+20*u,cy=ty-s*.35;ctx.beginPath();ctx.arc(cx,cy,23*u,0,7);ctx.fillStyle=r==='W'?T.acc:r==='D'?'#8fa3c8':'#c8455a';ctx.fill();txt({W:'V',D:'E',L:'D'}[r],cx,cy+11*u,'a',30*u,T.light&&r!=='W'?'#fff':T.bg,'center')});
