@@ -7,6 +7,7 @@ y un **dashboard de admin** para gestionarlas y ver estadísticas. Se despliega 
 mis-apps/
 ├─ apps/
 │  ├─ goalvision/   → app de fútbol (React + Worker proxy con caché a ESPN y football-data.co.uk)
+│  ├─ poster-xerez/ → Póster Studio Azulino: pósters de partido de Rubén Cabeza (Xerez DFC) con datos de FotMob
 │  └─ admin/        → dashboard (PWA) con visitas, personas, partidos más vistos, países, horas y on/off por app
 └─ packages/
    └─ db/           → esquema D1 compartido + tracking (las tablas se crean solas)
@@ -20,6 +21,7 @@ npm run dev
 ```
 - GoalVision → http://localhost:8787
 - Admin → http://localhost:8788
+- Póster Studio → http://localhost:8789
 
 Los dos usan la misma D1 local (`.wrangler/state`), así que lo que haces en GoalVision aparece en el admin.
 
@@ -31,6 +33,7 @@ Se configura una vez por app en **Cloudflare → Workers & Pages → Create → 
 |---|---|---|---|
 | goalvision | `apps/goalvision` | `npm install && npm run build` | `npx wrangler deploy` |
 | admin | `apps/admin` | `npm install && npm run build` | `npx wrangler deploy` |
+| poster-xerez | `apps/poster-xerez` | `npm install && npm run build` | `npx wrangler deploy` |
 
 A partir de ahí: `git push` a `main` → producción; otras ramas → URL de vista previa.
 

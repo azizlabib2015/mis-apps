@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n goalvision,admin -c green,cyan \"npm run dev -w @mis-apps/goalvision\" \"npm run dev -w @mis-apps/admin\"",
+    "dev": "concurrently -n goalvision,admin,poster -c green,cyan,yellow \"npm run dev -w @mis-apps/goalvision\" \"npm run dev -w @mis-apps/admin\" \"npm run dev -w @mis-apps/poster-xerez\"",
     "build": "npm run build --workspaces --if-present"
   },
   "devDependencies": {

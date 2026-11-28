@@ -1,0 +1,14 @@
+{
+  "name": "@mis-apps/poster-xerez",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "echo 'poster-xerez: sin paso de build (HTML estático en public/)'",
+    "dev": "wrangler dev --port 8789 --inspector-port 9231 --persist-to ../../.wrangler/state",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
