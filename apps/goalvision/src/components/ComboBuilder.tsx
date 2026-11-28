@@ -14,11 +14,11 @@ type Props = {
   sp: URLSearchParams; set: (k: string, v: string | null) => void; setMany: (o: Record<string, string | null>) => void;
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
   leagues: { id: number; name: string; country: string; n: number }[];
-  noData?: Fixture[]; onRetry?: () => void; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
+  noData?: Fixture[]; onRetry?: () => void; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped }: Props) {
   const players = (sp.get('jug') || '').split('|').filter(Boolean);
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean);
   const [pq, setPq] = useState('');
@@ -157,6 +157,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
             <div>
               <h2>Tu combinada</h2>
               {target && <button className="cb-target" onClick={() => set('cuota', null)} aria-label="Quitar cuota objetivo">Objetivo cuota {String(target).replace('.', ',')} {combo.length > 0 && <>→ <b>{odd(total).replace('.', ',')}</b></>}<X size={13} /></button>}
+              {capped && <small className="cb-capped">Uso los {capped.shown} partidos más relevantes de {capped.total} (tus ligas y las principales). <button className="link" onClick={capped.all}>Analizar todos</button> o filtra por liga u horas.</small>}
               <small className="muted">{pending > 0 ? <><RefreshCw size={12} className="spin" /> Analizando {done}/{scoped.length} partidos…</> : `${scoped.length} ${scoped.length === 1 ? 'partido analizado' : 'partidos analizados'}`}</small>
             </div>
             {combo.length > 0 && <div className="cb-total"><b>{pc(total, total < 0.1 ? 1 : 0)}</b><small>cuota justa {odd(total)}</small></div>}

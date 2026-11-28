@@ -1071,3 +1071,5 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .cb-mchip { background: rgba(92,200,255,.12); border-color: rgba(92,200,255,.45); max-width: 100%; }
 .cb-nodata { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .cb-nodata .chip { min-height: 36px; cursor: pointer; }
+.cb-capped { display: block; margin: 4px 0 2px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.cb-capped .link { font-size: 12.5px; }

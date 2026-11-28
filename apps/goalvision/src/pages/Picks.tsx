@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+// @ts-expect-error módulo JS
+import { LEAGUE_ORDER } from '../data/leagues.js';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronDown, Clock, RefreshCw, Search, Send, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
 import { useMeta } from '../App';
@@ -48,7 +50,14 @@ function PicksInner() {
   const team = sp.get('eq') || '';
   const myTeams = sp.get('mis') === '1';
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean).map(Number);
-  const setMany = (o: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [k, v] of Object.entries(o)) { if (v == null || v === '') n.delete(k); else n.set(k, v); } setSp(n, { replace: true }); };
+  const spRef = useRef(sp);
+  useEffect(() => { spRef.current = sp; }, [sp]);
+  // compone cambios seguidos: parte siempre de lo último que se pidió, no de lo que había en el render
+  const setMany = (o: Record<string, string | null>) => {
+    const n = new URLSearchParams(spRef.current);
+    for (const [k, v] of Object.entries(o)) { if (v == null || v === '') n.delete(k); else n.set(k, v); }
+    spRef.current = n; setSp(n, { replace: true });
+  };
   const set = (k: string, v: string | null) => setMany({ [k]: v });
   // Preferencias del perfil: si entras sin filtros, se recupera tu última configuración; cada cambio se guarda
   useEffect(() => {
@@ -91,7 +100,15 @@ function PicksInner() {
     (!teamQ || norm(f.home.name).includes(teamQ) || norm(f.away.name).includes(teamQ) || `${f.home.name} ${f.away.name}`.toLowerCase().includes(team.toLowerCase())) &&
     (!myTeams || [f.home.name, f.away.name].some((n) => favTeamNames.some((t) => t && (norm(n) === t || norm(n).includes(t) || t.includes(norm(n))))))
   ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const candidates = useMemo(() => (matchSel.length ? base.filter((f) => matchSel.includes(String(f.id))) : base), [base, matchSel.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Orden de interés: tus ligas favoritas, luego las principales, luego los más próximos
+  const [analyzeAll, setAnalyzeAll] = useState(false);
+  const ranked = useMemo(() => [...base].sort((a, b) =>
+    Number(favs.hasLeague(b.league.id)) - Number(favs.hasLeague(a.league.id)) ||
+    ((LEAGUE_ORDER as Map<number, number>).get(a.league.id) ?? 999) - ((LEAGUE_ORDER as Map<number, number>).get(b.league.id) ?? 999) ||
+    Date.parse(a.date) - Date.parse(b.date)), [base, favs]);
+  const MAX_AUTO = 40;
+  const candidates = useMemo(() => (matchSel.length ? base.filter((f) => matchSel.includes(String(f.id))) : analyzeAll ? ranked : ranked.slice(0, MAX_AUTO)), [base, ranked, matchSel.join(','), analyzeAll]); // eslint-disable-line react-hooks/exhaustive-deps
+  const capped = !matchSel.length && !analyzeAll && base.length > MAX_AUTO;
 
   // calcula probabilidades de los candidatos, 4 a la vez
   const todo = candidates.filter((f) => !probs.has(String(f.id)));
@@ -281,6 +298,7 @@ function PicksInner() {
 
       <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues} collapsed={!showFilters} onResult={setResult}
         scoped={candidates} legs={legs} done={done} noData={candidates.filter((f) => probs.has(String(f.id)) && !(probs.get(String(f.id))?.legs.length))}
+        capped={capped ? { shown: MAX_AUTO, total: base.length, all: () => setAnalyzeAll(true) } : undefined}
         onRetry={() => { candidates.forEach((f) => { const k = String(f.id); if (!probs.get(k)?.legs.length) { probs.delete(k); retried.delete(k); } }); bump((x) => x + 1); }} />
       <p className="muted pk-note">Las probabilidades salen del modelo estadístico de la app. Son orientativas, no una garantía.</p>
     </div>
