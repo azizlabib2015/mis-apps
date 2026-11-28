@@ -7,10 +7,10 @@ import { Avatar, Crest, StatusBadge } from './ui';
 type Item = { key: string; to: string; node: React.ReactNode };
 
 /** Buscador único: jugadores, equipos, ligas/competiciones y partidos (ESPN, FotMob y La Preferente). */
-export default function UnifiedSearch() {
+export default function UnifiedSearch({ autoFocus = false, inSheet = false }: { autoFocus?: boolean; inSheet?: boolean }) {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<SearchResult | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(inSheet);
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState(0);
   const nav = useNavigate();
@@ -24,9 +24,10 @@ export default function UnifiedSearch() {
     return () => { alive = false; clearTimeout(t); };
   }, [q]);
   useEffect(() => {
+    if (inSheet) return;
     const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', close); return () => document.removeEventListener('mousedown', close);
-  }, []);
+  }, [inSheet]);
 
   const sections = useMemo(() => {
     if (!res) return [] as { title: string; items: Item[] }[];
@@ -42,9 +43,9 @@ export default function UnifiedSearch() {
   const go = (it: Item) => { setOpen(false); setQ(''); nav(it.to); };
 
   return (
-    <div className="psearch" ref={box}>
+    <div className={`psearch ${inSheet ? 'in-sheet' : ''}`} ref={box}>
       <Search size={15} />
-      <input value={q} placeholder="Buscar jugador, equipo, liga o partido…" aria-label="Buscar" onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+      <input value={q} autoFocus={autoFocus} enterKeyHint="search" placeholder="Jugador, equipo, liga o partido" aria-label="Buscar" onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, flat.length - 1)); }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
@@ -52,6 +53,7 @@ export default function UnifiedSearch() {
           if (e.key === 'Escape') setOpen(false);
         }} />
       {q && <button className="psearch-x" onClick={() => { setQ(''); setRes(null); }} aria-label="Borrar"><X size={14} /></button>}
+      {inSheet && q.trim().length < 2 && <div className="psearch-list ss-hint">Escribe al menos 2 letras: «Rubén», «Xerez», «Tercera Grupo 10», «Betis»…</div>}
       {open && q.trim().length >= 2 && (
         <div className="psearch-list">
           {busy && !flat.length && <div className="psearch-empty">Buscando…</div>}

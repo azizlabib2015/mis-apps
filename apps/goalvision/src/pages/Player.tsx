@@ -188,7 +188,7 @@ function LpBody({ p }: { p: LpPlayer }) {
               <Card title="Partidos jugados por temporada"><BarChart labels={L} series={[{ name: 'Partidos', values: V.map((x) => x.apps) }]} /></Card>
               <Card title="Goles por temporada"><BarChart labels={L} series={[{ name: 'Goles', values: V.map((x) => x.goals) }]} /></Card>
             </div>
-            {W + D + Lo > 0 && <Card title="Resultados de sus equipos en los partidos que jugó"><SplitBar parts={[{ label: 'Ganados', value: W, color: 'var(--s1)' }, { label: 'Empatados', value: D, color: 'var(--s-neutral)' }, { label: 'Perdidos', value: Lo, color: 'var(--s2)' }]} /></Card>}
+            {W + D + Lo > 0 && <Card title="Resultados de sus equipos en los partidos que jugó"><SplitBar parts={[{ label: 'Ganados', value: W, color: 'var(--s-win)' }, { label: 'Empatados', value: D, color: 'var(--s-neutral)' }, { label: 'Perdidos', value: Lo, color: 'var(--s-loss)' }]} /></Card>}
           </>
         );
       })()}

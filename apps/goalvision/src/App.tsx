@@ -3,7 +3,7 @@ import { BrowserRouter as Router, Link, Route, Routes, useLocation, useNavigate 
 import { track } from './lib/track';
 
 function PageTracker() { const loc = useLocation(); useEffect(() => { if (!loc.pathname.startsWith('/match/') && !loc.pathname.startsWith('/jugador/')) track('view'); }, [loc.pathname]); return null; }
-import { Radar } from 'lucide-react';
+import { CalendarDays, MapPin, Radar, Search, Star, UserRound } from 'lucide-react';
 import TicketBar from './components/TicketBar';
 import { api, type Meta } from './api';
 import Home from './pages/Home';
@@ -33,13 +33,13 @@ export default function App() {
         <header className="topbar">
           <Link to="/" className="brand"><span className="brand-mark"><Radar size={18} /></span>Goal<b>Vision</b></Link>
           <nav className="top-nav"><Link to="/">Partidos</Link><Link to="/regional">Regional</Link><Link to="/favoritos">Favoritos</Link></nav>
-          <UnifiedSearch />
+          <div className="top-search"><UnifiedSearch /></div>
           <div className="top-right">
             <span className="clock hide-m">{clock.toLocaleTimeString('es-ES')}</span>
             <ProfileButton />
           </div>
         </header>
-        <nav className="mnav"><Link to="/">⚽ Partidos</Link><Link to="/regional">🇪🇸 Regional</Link><Link to="/favoritos">⭐ Favoritos</Link><Link to="/perfil">👤 Perfil</Link></nav>
+        <TabBar />
         <TicketBar />
         <PageTracker />
         <Routes>
@@ -70,4 +70,35 @@ function ProfileButton() {
   }, [nav, loc]);
   return user ? <Link to="/perfil" className="prof-btn" title={`Perfil de ${user.name}`}><ProfileBadge avatar={user.avatar} name={user.name} size={30} /><span className="hide-m">{user.name}</span></Link>
     : <Link to="/perfil" className="prof-btn login">Entrar</Link>;
+}
+
+/** Barra de pestañas inferior (solo móvil), como una app nativa. El buscador se abre a pantalla completa. */
+function TabBar() {
+  const loc = useLocation();
+  const user = useUser();
+  const [search, setSearch] = useState(false);
+  useEffect(() => { setSearch(false); }, [loc.pathname]);
+  useEffect(() => { document.body.classList.toggle('sheet-open', search); }, [search]);
+  const p = loc.pathname;
+  const tabs = [
+    { to: '/', label: 'Partidos', icon: <CalendarDays size={22} />, on: p === '/' || p.startsWith('/match') },
+    { to: '/regional', label: 'Regional', icon: <MapPin size={22} />, on: p.startsWith('/regional') || p.startsWith('/competicion') },
+    { to: '#buscar', label: 'Buscar', icon: <Search size={22} />, on: search },
+    { to: '/favoritos', label: 'Favoritos', icon: <Star size={22} />, on: p.startsWith('/favoritos') },
+    { to: '/perfil', label: user ? user.name.split(' ')[0] : 'Perfil', icon: user ? <ProfileBadge avatar={user.avatar} name={user.name} size={24} /> : <UserRound size={22} />, on: p.startsWith('/perfil') },
+  ];
+  return (
+    <>
+      <nav className="tabbar" aria-label="Secciones">
+        {tabs.map((t) => t.to === '#buscar'
+          ? <button key={t.label} className={`tb ${t.on ? 'on' : ''}`} onClick={() => setSearch((v) => !v)} aria-pressed={t.on}>{t.icon}<span>{t.label}</span></button>
+          : <Link key={t.label} to={t.to} className={`tb ${t.on ? 'on' : ''}`} aria-current={t.on ? 'page' : undefined}>{t.icon}<span>{t.label}</span></Link>)}
+      </nav>
+      {search && (
+        <div className="search-sheet" role="dialog" aria-label="Buscar">
+          <div className="ss-head"><UnifiedSearch autoFocus inSheet /><button className="ss-close" onClick={() => setSearch(false)}>Cerrar</button></div>
+        </div>
+      )}
+    </>
+  );
 }

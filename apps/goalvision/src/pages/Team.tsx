@@ -62,7 +62,7 @@ export default function Team() {
         return (
           <div className="grid-2">
             <Card title={`Temporada · ${past.length} partidos`}>
-              <SplitBar parts={[{ label: 'Victorias', value: W, color: 'var(--s1)' }, { label: 'Empates', value: D, color: 'var(--s-neutral)' }, { label: 'Derrotas', value: L, color: 'var(--s2)' }]} />
+              <SplitBar parts={[{ label: 'Victorias', value: W, color: 'var(--s-win)' }, { label: 'Empates', value: D, color: 'var(--s-neutral)' }, { label: 'Derrotas', value: L, color: 'var(--s-loss)' }]} />
               <div className="hero-stats team-kpis">
                 <div><b>{(past.reduce((a, f) => a + gf(f), 0) / past.length).toFixed(2)}</b><small>Goles a favor / partido</small></div>
                 <div><b>{(past.reduce((a, f) => a + ga(f), 0) / past.length).toFixed(2)}</b><small>Goles en contra / partido</small></div>

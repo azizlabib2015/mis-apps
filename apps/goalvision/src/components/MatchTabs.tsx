@@ -232,7 +232,7 @@ function ScoreMatrix({ mk, H, A }: { mk: Markets; H: string; A: string }) {
         <span />{Array.from({ length: N }, (_, j) => <span key={j} className="mx-h">{j}</span>)}
         {Array.from({ length: N }, (_, i) => [
           <span key={`r${i}`} className="mx-h">{i}</span>,
-          ...Array.from({ length: N }, (_, j) => { const p = mk.matrix[i][j]; return <div key={`${i}-${j}`} className="mx-c" style={{ background: `rgba(198,255,61,${(p / max) * 0.85 + 0.03})`, color: p / max > 0.5 ? '#0a0e14' : undefined }} title={`${i}-${j}: ${pct(p, 1)} · cuota justa ${fairOdd(p)}`}><b>{i}-{j}</b><small>{pct(p, 1)}</small></div>; }),
+          ...Array.from({ length: N }, (_, j) => { const p = mk.matrix[i][j]; return <div key={`${i}-${j}`} className="mx-c" style={{ background: `rgba(255,198,41,${(p / max) * 0.85 + 0.03})`, color: p / max > 0.5 ? '#0a0e14' : undefined }} title={`${i}-${j}: ${pct(p, 1)} · cuota justa ${fairOdd(p)}`}><b>{i}-{j}</b><small>{pct(p, 1)}</small></div>; }),
         ])}
       </div>
       <div className="matrix-axis-x">{A} →</div>
@@ -679,7 +679,7 @@ export function FoulsTab({ m, a, mk }: { m: MatchDetail; a: Analysis; mk: Market
       </div>
       {chart.length > 0 && <Card title="Faltas en los últimos partidos">
         <div style={{ height: 230 }}><ResponsiveContainer><BarChart data={chart} barGap={1}><XAxis dataKey="name" tick={{ fill: '#7d89a3', fontSize: 11 }} axisLine={false} tickLine={false} /><YAxis tick={{ fill: '#7d89a3', fontSize: 11 }} axisLine={false} tickLine={false} width={24} /><Tooltip {...tip} /><Legend wrapperStyle={{ fontSize: 11 }} />
-          <Bar dataKey={`${H} cometidas`} fill="var(--lime)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${H} recibidas`} fill="rgba(198,255,61,.35)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${A} cometidas`} fill="var(--cyan)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${A} recibidas`} fill="rgba(61,220,255,.35)" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div>
+          <Bar dataKey={`${H} cometidas`} fill="var(--lime)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${H} recibidas`} fill="rgba(255,198,41,.35)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${A} cometidas`} fill="var(--cyan)" radius={[3, 3, 0, 0]} /><Bar dataKey={`${A} recibidas`} fill="rgba(61,220,255,.35)" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div>
       </Card>}
       {sel && <PlayerModal id={sel.id} fmId={sel.fmId} name={sel.name} photo={sel.photo} fixtureId={f.id} season={f.league.season} starter onClose={() => setSel(null)} />}
     </div>
