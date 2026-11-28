@@ -1017,3 +1017,23 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .gate-mini b { font-size: 14.5px; } .gate-mini small { color: var(--muted); font-size: 12.5px; }
 .gate-mini em { flex: none; font-style: normal; font-weight: 700; font-size: 13px; padding: 7px 12px; border-radius: 99px; background: var(--lime); color: #0a1530; }
 .hero-model .gate-mini { margin-top: 4px; }
+
+/* ===== Simulador de cuotas y avisos de la combinada ===== */
+.cb-odd { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--muted); font-size: 12.5px; }
+.cb-odd input { width: 72px; min-height: 36px; padding: 0 10px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line2); color: var(--text); font: inherit; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cb-odd input:focus { outline: none; border-color: var(--lime); }
+.cb-odd em { font-style: normal; font-weight: 700; font-size: 12px; }
+.cb-odd .v-up { color: var(--green); } .cb-odd .v-down { color: var(--amber); }
+.cb-short { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: rgba(255,159,67,.08); border: 1px solid rgba(255,159,67,.3); }
+.cb-short p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.cb-short-act { display: flex; flex-wrap: wrap; gap: 6px; }
+.cb-short-act .chip { min-height: 38px; cursor: pointer; }
+.cb-sim { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; padding: 12px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); }
+.cb-sim > div, .cb-stake { display: grid; gap: 2px; align-content: start; }
+.cb-sim small, .cb-stake { color: var(--muted); font-size: 12px; }
+.cb-sim b { font-family: 'Barlow Condensed', sans-serif; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.cb-sim b.lime { color: var(--lime); } .cb-sim b.ok { color: var(--green); } .cb-sim b.bad { color: var(--red); }
+.cb-sim em { font-style: normal; color: var(--muted); font-size: 12px; }
+.cb-stake span { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 700; }
+.cb-stake input { width: 90px; min-height: 42px; padding: 0 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line2); color: var(--text); font: inherit; font-size: 18px; font-weight: 700; }
+.cb-stake input:focus { outline: none; border-color: var(--lime); }

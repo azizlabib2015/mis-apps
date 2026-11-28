@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Copy, Minus, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import type { Fixture } from '../api';
+import { getPref, setPref } from '../lib/auth';
 import { LEVELS, MARKET_TYPES, buildCombo, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
 import { Empty, Skeleton, fmtTime } from './ui';
 
@@ -39,7 +40,8 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const level = (LEVELS.some((l) => l.id === sp.get('nivel')) ? sp.get('nivel') : 'equilibrada') as Level;
   const ptList = (sp.get('pt') || '').split(',').filter(Boolean);
   const matchSel = ptList.length === 1 ? ptList[0] : '';
-  const perMatch = matchSel ? 10 : Math.max(1, Number(sp.get('pm') || 1));
+  const pmRaw = sp.get('pm');
+  const perMatch = matchSel || pmRaw === 'all' ? 10 : Math.max(1, Number(pmRaw || 1));
   const [exclude, setExclude] = useState<Set<string>>(new Set());
   const [seed, setSeed] = useState(1);
   const [copied, setCopied] = useState(false);
@@ -47,6 +49,21 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const byId = useMemo(() => new Map((fixtures || []).map((f) => [String(f.id), f])), [fixtures]);
   const combo = useMemo(() => (types.length ? buildCombo(legs, { types, n, level, perMatch, exclude, seed, players }) : []), [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = comboProb(combo);
+  // Simulador: importe + cuota real de tu casa en cada selección (si no la pones, se usa la justa)
+  const [stake, setStakeS] = useState<string>(() => String(getPref<number>('stake') ?? 10));
+  const [myOdds, setMyOdds] = useState<Record<string, string>>({});
+  const num = (x: string) => { const v = Number(String(x).replace(',', '.')); return Number.isFinite(v) && v > 1 ? v : null; };
+  const legOdd = (l: Leg) => num(myOdds[l.id] || '') ?? 1 / l.p;
+  const usesMine = combo.some((l) => num(myOdds[l.id] || ''));
+  const totalOdd = combo.reduce((acc, l) => acc * legOdd(l), 1);
+  const st = Math.max(0, Number(stake.replace(',', '.')) || 0);
+  const payout = st * totalOdd, ev = total * payout - st;
+  const setStake = (v: string) => { setStakeS(v); const n = Number(v.replace(',', '.')); if (Number.isFinite(n) && n > 0) setPref('stake', n); };
+  const eur = (x: number) => x.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  // Por qué salen menos de las pedidas
+  const withData = new Set(legs.map((l) => l.fixtureId)).size;
+  const short = combo.length < n && scoped.length - done === 0 && types.length > 0;
+  const byLimit = short && perMatch < 10 && withData * perMatch < n;
   const pending = scoped.length - done;
   const sameMatch = new Set(combo.map((l) => l.fixtureId)).size < combo.length;
 
@@ -97,7 +114,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
         </div>
         <div className="cb-row">
           <div className="pk-field">
-            <span className="pk-lbl">Selecciones</span>
+            <span className="pk-lbl">Selecciones <small className="muted">(máx. 10)</small></span>
             <div className="cb-step">
               <button aria-label="Menos selecciones" onClick={() => set('n', String(Math.max(1, n - 1)))} disabled={n <= 1}><Minus size={16} /></button>
               <b>{n}</b>
@@ -107,7 +124,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
           {!matchSel && (
             <div className="pk-field">
               <span className="pk-lbl">Por partido</span>
-              <div className="pk-seg">{[1, 2, 3].map((k) => <button key={k} className={perMatch === k ? 'on' : ''} onClick={() => set('pm', k === 1 ? null : String(k))}>{k === 1 ? 'Máx. 1' : `Hasta ${k}`}</button>)}</div>
+              <div className="pk-seg">{([1, 2, 3, 10] as const).map((k) => <button key={k} className={perMatch === k ? 'on' : ''} onClick={() => set('pm', k === 1 ? null : k === 10 ? 'all' : String(k))}>{k === 1 ? 'Máx. 1' : k === 10 ? 'Sin límite' : `Hasta ${k}`}</button>)}</div>
             </div>
           )}
         </div>
@@ -144,15 +161,41 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
                       <b>{l.label}</b>
                       {f && <Link to={`/match/${f.id}`} className="cb-match">{fmtTime(f.date)} · {f.home.name} - {f.away.name}</Link>}
                       {l.detail && <small className="muted">{l.detail}</small>}
+                      <label className="cb-odd">Tu cuota
+                        <input inputMode="decimal" placeholder={odd(l.p)} value={myOdds[l.id] || ''} onChange={(e) => setMyOdds((o) => ({ ...o, [l.id]: e.target.value }))} aria-label={`Cuota de tu casa para ${l.label}`} />
+                        {num(myOdds[l.id] || '') && <em className={num(myOdds[l.id])! * l.p > 1.02 ? 'v-up' : num(myOdds[l.id])! * l.p < 0.98 ? 'v-down' : ''}>{num(myOdds[l.id])! * l.p > 1.02 ? 'con valor' : num(myOdds[l.id])! * l.p < 0.98 ? 'paga poco' : 'justa'}</em>}
+                      </label>
                     </div>
-                    <div className="cb-leg-p"><b>{pc(l.p)}</b><small>{odd(l.p)}</small></div>
+                    <div className="cb-leg-p"><b>{pc(l.p)}</b><small>justa {odd(l.p)}</small></div>
                     <button className="cb-x" aria-label={`Quitar ${l.label}`} onClick={() => setExclude((s) => new Set(s).add(l.id))}><X size={16} /></button>
                   </li>
                 );
               })}
             </ol>
           )}
-          {combo.length > 0 && combo.length < n && pending === 0 && <p className="muted cb-note">Solo he encontrado {combo.length} de {n} selecciones con esos mercados y ese nivel.</p>}
+          {short && combo.length > 0 && (
+            <div className="cb-short">
+              {byLimit
+                ? <p>Te salen {combo.length} de {n}: en tu filtro hay {withData} {withData === 1 ? 'partido' : 'partidos'} con datos y con «{perMatch === 1 ? 'Máx. 1' : `Hasta ${perMatch}`}» por partido caben como mucho {withData * perMatch}.</p>
+                : <p>Te salen {combo.length} de {n}: no hay más selecciones de esos mercados cerca del {Math.round(LEVELS.find((l) => l.id === level)!.target * 100)}% en estos partidos.</p>}
+              <div className="cb-short-act">
+                {byLimit && <button className="chip on" onClick={() => set('pm', 'all')}>Quitar límite por partido</button>}
+                {(sp.get('de') !== '0' || sp.get('a') !== '24') && <button className="chip" onClick={() => setMany({ de: '0', a: '24', pt: null })}>Ampliar a todo el día</button>}
+                {!byLimit && types.length < MARKET_TYPES.length && <button className="chip" onClick={() => set('mk', MARKET_TYPES.map((m) => m.id).join(','))}>Usar todos los mercados</button>}
+                {!byLimit && level !== 'atrevida' && <button className="chip" onClick={() => set('nivel', 'atrevida')}>Nivel atrevido</button>}
+              </div>
+            </div>
+          )}
+          {combo.length > 0 && (
+            <div className="cb-sim">
+              <label className="cb-stake">Apuestas
+                <span><input inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} aria-label="Importe de la apuesta" />€</span>
+              </label>
+              <div><small>Cuota total</small><b>{totalOdd.toFixed(2)}</b><em>{usesMine ? 'con tus cuotas' : 'cuotas justas'}</em></div>
+              <div><small>Cobrarías</small><b className="lime">{eur(payout)}</b><em>beneficio {eur(payout - st)}</em></div>
+              {usesMine && <div><small>A la larga</small><b className={ev >= 0 ? 'ok' : 'bad'}>{ev >= 0 ? '+' : ''}{eur(ev)}</b><em>{ev >= 0 ? 'te sale a cuenta' : 'la casa gana'}</em></div>}
+            </div>
+          )}
           {sameMatch && <p className="muted cb-note">Hay varias selecciones del mismo partido: no son independientes, así que la probabilidad real puede ser algo distinta.</p>}
           <div className="cb-actions">
             <button className="chip" onClick={() => { setSeed((s) => s + 1); }}><Shuffle size={15} />Otra combinación</button>
