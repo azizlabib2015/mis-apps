@@ -12,6 +12,7 @@ import Player from './pages/Player';
 import Team from './pages/Team';
 import Competition from './pages/Competition';
 import Leagues from './pages/Leagues';
+import Picks from './pages/Picks';
 import Favorites from './pages/Favorites';
 import UnifiedSearch from './components/UnifiedSearch';
 import Profile, { ProfileBadge } from './pages/Profile';
@@ -32,7 +33,7 @@ export default function App() {
         <div className="bg-mesh" />
         <header className="topbar">
           <Link to="/" className="brand"><span className="brand-mark"><Radar size={18} /></span><span className="brand-name">Goal<b>Vision</b></span></Link>
-          <nav className="top-nav"><Link to="/">Partidos</Link><Link to="/ligas">Ligas</Link><Link to="/favoritos">Favoritos</Link></nav>
+          <nav className="top-nav"><Link to="/">Partidos</Link><Link to="/pronosticos">Pronósticos</Link><Link to="/ligas">Ligas</Link><Link to="/favoritos">Favoritos</Link></nav>
           <div className="top-search"><UnifiedSearch /></div>
           <div className="top-right">
             <span className="clock hide-m">{clock.toLocaleTimeString('es-ES')}</span>
@@ -49,6 +50,7 @@ export default function App() {
           <Route path="/equipo/:id" element={<Team />} />
           <Route path="/competicion/:id" element={<Competition />} />
           <Route path="/ligas" element={<Leagues />} />
+          <Route path="/pronosticos" element={<Picks />} />
           <Route path="/regional" element={<RegionalRedirect />} />
           <Route path="/favoritos" element={<Favorites />} />
           <Route path="/perfil" element={<Profile />} />
@@ -88,7 +90,7 @@ function TabBar() {
   useEffect(() => { document.body.classList.toggle('sheet-open', search); }, [search]);
   const p = loc.pathname;
   const tabs = [
-    { to: '/', label: 'Partidos', icon: <CalendarDays size={22} />, on: p === '/' || p.startsWith('/match') },
+    { to: '/', label: 'Partidos', icon: <CalendarDays size={22} />, on: p === '/' || p.startsWith('/match') || p.startsWith('/pronosticos') },
     { to: '/ligas', label: 'Ligas', icon: <Trophy size={22} />, on: p.startsWith('/ligas') || p.startsWith('/competicion') },
     { to: '#buscar', label: 'Buscar', icon: <Search size={22} />, on: search },
     { to: '/favoritos', label: 'Favoritos', icon: <Star size={22} />, on: p.startsWith('/favoritos') },

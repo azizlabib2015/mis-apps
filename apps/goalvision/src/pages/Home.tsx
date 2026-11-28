@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Activity, CalendarDays, ListFilter, ChevronLeft, ChevronRight, Flame, MapPin, Radio, Star, Trophy, X, Zap } from 'lucide-react';
+import { Activity, CalendarDays, ListFilter, ChevronLeft, ChevronRight, Flame, MapPin, Radio, Star, Target, Trophy, X, Zap } from 'lucide-react';
 import { Flag, countryEs } from '../components/Icons';
 import { motion } from 'framer-motion';
 import { api, type Fixture } from '../api';
@@ -122,6 +122,7 @@ export default function Home() {
           <label className="ds-cal"><CalendarDays size={16} /><input type="date" value={date} onChange={(e) => e.target.value && setSp({ date: e.target.value })} /></label>
         </div>
 
+        <Link to={`/pronosticos${date !== today ? `?date=${date}` : ''}`} className="home-picks"><Target size={20} /><span><b>Pronósticos por horas</b><small>Filtra por franja, ligas y probabilidad: quién gana y quién pierde</small></span><ChevronRight size={18} /></Link>
         {featured && <Featured f={featured} onOpen={() => nav(`/match/${featured.id}`)} />}
 
         <div className="filters">
