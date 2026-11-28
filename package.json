@@ -2,7 +2,9 @@
   "name": "mis-apps",
   "private": true,
   "workspaces": [
-    "apps/*",
+    "apps/goalvision",
+    "apps/admin",
+    "apps/poster-xerez",
     "packages/*"
   ],
   "scripts": {
@@ -11,5 +13,6 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
-  }
+  },
+  "//": "onda-player (app Expo) va aparte, con sus propias dependencias: no es un workspace"
 }

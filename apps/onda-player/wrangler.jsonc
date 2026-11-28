@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "onda-player",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/proxy/*", "/"]
+  },
+  "d1_databases": [
+    // La misma base "plataforma" que el resto de apps (estadísticas para el admin)
+    { "binding": "DB", "database_name": "plataforma", "database_id": "b71bfb18-3512-4b42-9586-6d11f815decb" }
+  ],
+  "observability": { "enabled": true }
+}

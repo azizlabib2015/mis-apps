@@ -29,6 +29,7 @@ export const SCHEMA = [
 export const DEFAULT_APPS = [
   { id: 'goalvision', name: 'GoalVision', description: 'Estadísticas y probabilidades de fútbol · 55 ligas' },
   { id: 'poster-xerez', name: 'Póster Studio Azulino', description: 'Pósters de partido de Rubén Cabeza · Xerez DFC' },
+  { id: 'onda-player', name: 'Onda Player', description: 'Reproductor de listas IPTV (M3U y Xtream) · versión web' },
 ];
 
 let ready = null;

@@ -8,6 +8,7 @@ mis-apps/
 ├─ apps/
 │  ├─ goalvision/   → app de fútbol (React + Worker proxy con caché a ESPN y football-data.co.uk)
 │  ├─ poster-xerez/ → Póster Studio Azulino: pósters de partido de Rubén Cabeza (Xerez DFC) con datos de FotMob
+│  ├─ onda-player/  → reproductor IPTV (app Expo para Android/iOS) + versión web con pasarela a los proveedores
 │  └─ admin/        → dashboard (PWA) con visitas, personas, partidos más vistos, países, horas y on/off por app
 └─ packages/
    └─ db/           → esquema D1 compartido + tracking (las tablas se crean solas)
@@ -34,8 +35,17 @@ Se configura una vez por app en **Cloudflare → Workers & Pages → Create → 
 | goalvision | `apps/goalvision` | `npm install && npm run build` | `npx wrangler deploy` |
 | admin | `apps/admin` | `npm install && npm run build` | `npx wrangler deploy` |
 | poster-xerez | `apps/poster-xerez` | `npm install && npm run build` | `npx wrangler deploy` |
+| onda-player | `apps/onda-player` | `npm install && npm run build` | `npx wrangler deploy` |
 
 A partir de ahí: `git push` a `main` → producción; otras ramas → URL de vista previa.
+
+## Onda Player
+App Expo con sus propias dependencias: **no es un workspace** (por eso `workspaces` lista las apps una a una).
+Al añadir una app web nueva, añádela también a `workspaces` en el `package.json` de la raíz.
+- Móvil: `cd apps/onda-player && npm install && npx expo start` · APK: `npx eas-cli@latest build -p android --profile preview`
+- Pruebas: `npm test` dentro de `apps/onda-player`
+- Versión web: el Worker sirve la app y hace de pasarela (`/proxy/...`) hacia los proveedores, que suelen ir por http.
+  Solo atiende a la propia app y no guarda listas, usuarios ni vídeo. Las listas se guardan en el navegador de cada persona.
 
 ## Proteger el admin (obligatorio)
 

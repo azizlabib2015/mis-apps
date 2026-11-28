@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+tv/dist/
+.e2e-dist/
+.e2e-fallo-*.png
+ios/
+android/
+*.jks
+*.keystore
