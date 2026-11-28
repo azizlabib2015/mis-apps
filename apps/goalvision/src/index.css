@@ -613,3 +613,5 @@ input { font: inherit; color: inherit; }
   .comp-hero { flex-direction: column; align-items: flex-start; }
   .tm-fx { grid-template-columns: 56px minmax(0, 1fr) auto; }
 }
+.top-nav { display: flex; gap: 18px; }
+.top-right .mode { white-space: nowrap; }

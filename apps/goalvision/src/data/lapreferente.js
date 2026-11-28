@@ -224,7 +224,7 @@ function splitNames(s) { return String(s || '').replace(/\.\s*$/, '').split(/\s*
 /** Texto de la página respetando los saltos de línea (<br>, párrafos, filas…). */
 function pageText(d) {
   const html = (d.body?.innerHTML || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<br\s*\/?>|<\/(p|div|li|tr|td|th|h\d|span|a|table)>/gi, (m) => (/span|a>|td|th/i.test(m) ? ' \n' : '\n'));
+    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d|table)>/gi, '\n').replace(/<\/(td|th)>/gi, ' ');
   return new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body.textContent || '';
 }
 
@@ -303,7 +303,7 @@ export async function match(id) {
     goals: { home: P.head?.hg ?? null, away: P.head?.ag ?? null }, halftime: null, form: {}, lp: { compId: k.comp, matchId: k.mid } };
   if (P.date) { fx.date = P.date; fx.timestamp = Math.floor(Date.parse(P.date) / 1000); }
   if (P.head && !fx.status.finished) { fx.status = { short: 'FT', long: 'Final', elapsed: 90, live: false, finished: true }; fx.goals = { home: P.head.hg, away: P.head.ag }; }
-  fx.venue = P.estadio ? { name: P.estadio.split(' - ').pop().split('(')[0].trim(), city: (P.estadio.match(/\(([^)]+)\)/) || [])[1] || '' } : null;
+  if (P.estadio) { const pre = P.estadio.split('(')[0].replace(/\.\s*$/, ''); fx.venue = { name: clean(pre.includes(' - ') ? pre.split(' - ').slice(1).join(' - ') : pre), city: clean((P.estadio.match(/\(([^)]+)\)/) || [])[1] || '') }; } else fx.venue = null;
   fx.referee = P.referee?.name || null; fx.refereeInfo = P.referee;
   const H = fx.home.id, A = fx.away.id;
   const events = [];
@@ -311,10 +311,9 @@ export async function match(id) {
   for (const g of P.goals) { const team = g.h > prev.h ? H : A; prev = g; events.push({ minute: g.minute, extra: null, teamId: team, type: 'Goal', detail: /p\.?$|penalti/i.test(g.note) ? 'Penalty' : /p\.p|propia/i.test(g.note) ? 'Own Goal' : 'Normal Goal', player: { id: 0, name: g.name }, assist: null }); }
   const lu = lineupPlayers(d);
   // minutos de tarjetas: secciones "TARJETAS EQUIPO" → "Min.NN"
-  const cardMin = new Map();
-  const tt = P.text.split('\n');
-  for (let i = 0; i < tt.length; i++) { const m = tt[i].match(/^Min\.\s*(\d+)$/); if (m) for (const nm of [tt[i - 1], tt[i - 2]]) if (nm) cardMin.set(norm(nm.replace(/^\d+\s+/, '')), +m[1]); }
-  const cards = (names, team, red) => names.forEach((n) => events.push({ minute: cardMin.get(norm(n)) ?? 0, extra: null, teamId: team, type: 'Card', detail: red ? 'Red Card' : 'Yellow Card', player: { id: 0, name: n }, assist: null }));
+  const amon = P.text.slice(Math.max(0, P.text.search(/Amonestaciones del Partido/i)));
+  const minOf = (n) => { const i = amon.indexOf(n); const m = i >= 0 ? amon.slice(i, i + 200).match(/Min\.\s*(\d+)/) : null; return m ? +m[1] : 0; };
+  const cards = (names, team, red) => names.forEach((n) => events.push({ minute: minOf(n), extra: null, teamId: team, type: 'Card', detail: red ? 'Red Card' : 'Yellow Card', player: { id: 0, name: n }, assist: null }));
   cards(P.yh, H, false); cards(P.ya, A, false); cards(P.rh, H, true); cards(P.ra, A, true);
   // cambios desde la línea de alineación: "Titular (Suplente 54')"
   P.lineupLines.forEach((l, i) => { for (const s of l.matchAll(/([^,(]+?)\s*\(([^)]+?)\s+(\d+)'\)/g)) events.push({ minute: +s[3], extra: null, teamId: i === 0 ? H : A, type: 'subst', detail: 'Substitution', player: { id: 0, name: clean(s[2]) }, assist: { id: 0, name: clean(s[1]).replace(/^y\s+/, '') } }); });
@@ -408,6 +407,7 @@ export async function team(teamId, compId) {
   const squad = parseSquad(d);
   // competición actual: la del selector de la página si no se indicó
   let cid = Number(compId) || null;
+  if (!cid) cid = Number((d.querySelector('input[id^="chkCompeticion"]')?.id || '').replace('chkCompeticion', '')) || null; // competición activa del equipo
   if (!cid) { // "COMPETICIONES ACTIVAS 2026/2027 · Tercera Federación Grupo 10 Senior" → se busca su id
     const t = pageText(d).split('\n').map(clean).filter(Boolean);
     const i = t.findIndex((x) => /^COMPETICIONES ACTIVAS/i.test(x));
