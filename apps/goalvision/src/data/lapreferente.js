@@ -74,6 +74,8 @@ export async function regionCompetitions(regionId) {
   for (const o of sel ? [...sel.options] : []) {
     const m = String(o.value).match(/^C(\d+)-/); const name = clean(o.textContent);
     if (!m || NATIONAL.test(name)) continue;
+    const g = name.match(/^Tercera Federaci[oó]n Grupo (\d+)$/i);
+    if (g && Number(g[1]) !== R.group) continue; // solo el grupo de Tercera de esta región
     out.push({ compId: Number(m[1]), id: lpLeagueId(m[1]), name, tier: tierOf(name), cup: /Copa|Supercopa|Trofeo/i.test(name) });
   }
   return out.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name, 'es', { numeric: true }));
@@ -219,8 +221,15 @@ const parseLpId = (id) => { const m = String(id).match(/^lp_(\d+)_(\d+)$/); retu
 
 function splitNames(s) { return String(s || '').replace(/\.\s*$/, '').split(/\s*,\s*|\s+y\s+/).map(clean).filter(Boolean); }
 
+/** Texto de la página respetando los saltos de línea (<br>, párrafos, filas…). */
+function pageText(d) {
+  const html = (d.body?.innerHTML || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>|<\/(p|div|li|tr|td|th|h\d|span|a|table)>/gi, (m) => (/span|a>|td|th/i.test(m) ? ' \n' : '\n'));
+  return new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body.textContent || '';
+}
+
 function parseMatchPage(d) {
-  const raw = (d.body?.textContent || '').replace(/\r/g, '');
+  const raw = pageText(d).replace(/\r/g, '');
   const lines = raw.split('\n').map(clean).filter(Boolean);
   const T = lines.join('\n');
   const find = (re) => (T.match(re) || [])[1] || null;
@@ -266,8 +275,8 @@ function lineupPlayers(d) {
     }
     if (node.tagName === 'A' && side && part) {
       const m = (node.getAttribute('href') || '').match(/J(\d+)/);
-      if (!m || seen.has(m[1])) continue;
-      seen.add(m[1]);
+      if (!m || seen.has(`${part}${m[1]}`)) continue;
+      seen.add(`${part}${m[1]}`);
       const txt = [...node.querySelectorAll('span,b,div')].map((x) => clean(x.textContent)).filter(Boolean);
       const name = txt[0] || clean(node.textContent);
       const row = node.closest('tr,div');
@@ -275,6 +284,8 @@ function lineupPlayers(d) {
       out[side][part].push({ id: Number(m[1]), name, number: num ? Number(num[1] || num[2]) : null });
     }
   }
+  // En "TITULARES" aparecen también los que entraron desde el banquillo: se quitan si están en "SUPLENTES"
+  for (const k of ['home', 'away']) { const subIds = new Set(out[k].subs.map((p) => p.id)); out[k].xi = out[k].xi.filter((p) => !subIds.has(p.id)); }
   return out;
 }
 
@@ -302,7 +313,7 @@ export async function match(id) {
   // minutos de tarjetas: secciones "TARJETAS EQUIPO" → "Min.NN"
   const cardMin = new Map();
   const tt = P.text.split('\n');
-  for (let i = 0; i < tt.length; i++) { const m = tt[i].match(/^Min\.(\d+)/); if (m) { const nm = tt[i - 2] || tt[i - 1]; cardMin.set(norm(nm.replace(/^\d+\s+/, '')), +m[1]); } }
+  for (let i = 0; i < tt.length; i++) { const m = tt[i].match(/^Min\.\s*(\d+)$/); if (m) for (const nm of [tt[i - 1], tt[i - 2]]) if (nm) cardMin.set(norm(nm.replace(/^\d+\s+/, '')), +m[1]); }
   const cards = (names, team, red) => names.forEach((n) => events.push({ minute: cardMin.get(norm(n)) ?? 0, extra: null, teamId: team, type: 'Card', detail: red ? 'Red Card' : 'Yellow Card', player: { id: 0, name: n }, assist: null }));
   cards(P.yh, H, false); cards(P.ya, A, false); cards(P.rh, H, true); cards(P.ra, A, true);
   // cambios desde la línea de alineación: "Titular (Suplente 54')"
@@ -396,7 +407,13 @@ export async function team(teamId, compId) {
   const logo = abs([...d.querySelectorAll('img')].find((i) => /imagenes\/escudos\/escudo-/.test(i.getAttribute('src') || '') && !/thumbs/.test(i.getAttribute('src')))?.getAttribute('src'));
   const squad = parseSquad(d);
   // competición actual: la del selector de la página si no se indicó
-  const cid = Number(compId) || Number((d.querySelector('select[name=grupo] option[selected]')?.value || '').match(/^C(\d+)/)?.[1]) || null;
+  let cid = Number(compId) || null;
+  if (!cid) { // "COMPETICIONES ACTIVAS 2026/2027 · Tercera Federación Grupo 10 Senior" → se busca su id
+    const t = pageText(d).split('\n').map(clean).filter(Boolean);
+    const i = t.findIndex((x) => /^COMPETICIONES ACTIVAS/i.test(x));
+    const nm = i >= 0 ? t.slice(i + 1, i + 3).find((x) => /\w/.test(x) && !/^Jugador/.test(x))?.replace(/\s+(Senior|Juvenil|Cadete).*$/i, '') : null;
+    if (nm) cid = (await searchCompetitions(nm)).find((c) => c.name === nm)?.compId || null;
+  }
   let matches = [], standings = [], compName = '';
   if (cid) {
     const C = await competition(cid);
@@ -416,8 +433,8 @@ export async function player(lpId) {
   const d = await doc(`J${lpId}C0/x/x.html`, 3600);
   const info = {};
   for (const li of d.querySelectorAll('li')) { const t = clean(li.textContent); const m = t.match(/^([A-ZÁÉÍÓÚÑ ]{3,}):\s*(.*)$/); if (m) info[m[1].trim()] = m[2].trim(); }
-  const headBox = [...d.querySelectorAll('div')].find((x) => /LUGAR DE NACIMIENTO/.test(x.textContent) && x.querySelector('span'));
-  const spans = headBox ? [...headBox.querySelectorAll('span')].map((s) => clean(s.textContent)).filter(Boolean) : [];
+  const box = [...d.querySelectorAll('td')].filter((td) => /LUGAR DE NACIMIENTO/.test(td.textContent)).sort((a, b) => a.textContent.length - b.textContent.length)[0];
+  const spans = box ? [...(box.querySelector('div') || box).querySelectorAll('span')].map((s) => clean(s.textContent)).filter(Boolean) : [];
   const imgs = [...d.querySelectorAll('img')].map((i) => i.getAttribute('src') || '').filter((s) => new RegExp(`imagenes/jugadores/\\d+/${lpId}\\.`).test(s));
   // trayectoria
   const head = leafRows(d).find((r) => /Temporada/.test(r.textContent) && /MIN/.test(r.textContent) && /GOL/.test(r.textContent));
@@ -429,7 +446,7 @@ export async function player(lpId) {
       if (cells.length < 12) continue;
       let i = 0;
       const first = clean(cells[0].textContent);
-      if (/^\d{4}\/\d{4}/.test(first)) { season = first.slice(0, 9); age = (first.match(/(\d+)\s*Años/) || [])[1] || ''; i = 1; }
+      if (/^\d{4}\/\d{4}/.test(first)) { season = first.slice(0, 9); age = (first.slice(9).match(/(\d{1,2})\s*Años/) || [])[1] || ''; i = 1; }
       const c = cells.slice(i).map((x) => clean(x.textContent));
       const ps = [...cells[i + 2].querySelectorAll('p')].map((p) => clean(p.textContent));
       const teamId = Number(((cells[i].querySelector('img')?.getAttribute('onclick') || '').match(/IDequipo=(\d+)/) || [])[1]) || null;

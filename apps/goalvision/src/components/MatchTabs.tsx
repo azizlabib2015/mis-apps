@@ -453,7 +453,7 @@ export function PlayersTab({ m, mk }: { m: MatchDetail; mk: Markets | null }) {
 export function PlayerModal({ id, name, photo, season, match, starter, fixtureId, fmId, onClose }: { id: number; name: string; photo: string | null; season: number; match?: PlayerLine; starter?: boolean; fixtureId?: number | string; fmId?: number; onClose: () => void }) {
   const [p, setP] = useState<PlayerSeason | null>(null); const [err, setErr] = useState<string | null>(null);
   useEffect(() => { api.player(id, season, fixtureId).then(setP).catch((e) => setErr(e.message)); }, [id, season, fixtureId]);
-  const full = fmId ?? p?.fmId;
+  const full = fmId ?? p?.fmId ?? (p?.lpId ? `lp_${p.lpId}` : null);
   const c = p?.competitions.reduce((acc, x) => ({ ...x, apps: acc.apps + x.apps, minutes: acc.minutes + x.minutes, goals: acc.goals + x.goals, assists: acc.assists + x.assists, shots: acc.shots + x.shots, shotsOn: acc.shotsOn + x.shotsOn, yellow: acc.yellow + x.yellow, red: acc.red + x.red, keyPasses: acc.keyPasses + x.keyPasses, tackles: acc.tackles + x.tackles, foulsCommitted: acc.foulsCommitted + x.foulsCommitted, foulsDrawn: acc.foulsDrawn + x.foulsDrawn }));
   const props = c ? playerProps(c, starter === false ? 25 : 78, 1) : null;
   return createPortal(

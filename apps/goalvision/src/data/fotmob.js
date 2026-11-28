@@ -473,9 +473,19 @@ export async function playerProfile(fmId) {
     birthDate: P.birthDate?.utcTime || null, injury: P.injuryInformation ? (P.injuryInformation.name || 'Lesionado') : null,
     season: { league: ml.leagueName || '', leagueId: ml.leagueId || null, season: ml.season || '', goals: stat(ml.stats, 'goals'), assists: stat(ml.stats, 'assists'), starts: stat(ml.stats, 'player_started_matches'),
       apps: stat(ml.stats, 'matches_uppercase'), minutes: stat(ml.stats, 'minutes_played'), rating: stat(ml.stats, 'rating') || null, yellow: stat(ml.stats, 'yellow_cards'), red: stat(ml.stats, 'red_cards') },
-    recent,
+    recent, source: 'fm',
+    career: careerOf(P.careerHistory, 'senior'), national: careerOf(P.careerHistory, 'national team'), clubs: (P.careerHistory?.careerItems?.senior?.teamEntries || []).map((t) => ({
+      team: t.team, teamId: t.teamId, teamLogo: img.team(t.teamId), from: t.startDate?.slice(0, 10) || null, to: t.endDate?.slice(0, 10) || null, active: !!t.active, apps: num(t.appearances) ?? 0, goals: num(t.goals) ?? 0, assists: num(t.assists) ?? 0, loan: /loan/i.test(t.transferType || '') })),
     next: nm ? { opp: (nm.homeId === myTeam ? nm.awayName : nm.homeName) || nm.opponentTeamName || '', home: nm.homeId === myTeam, date: nm.matchDate?.utcTime || nm.matchDate || nm.status?.utcTime || null, league: nm.leagueName || '' } : null,
   };
+}
+
+/** Carrera por temporadas (FotMob careerHistory). */
+function careerOf(ch, kind) {
+  return (ch?.careerItems?.[kind]?.seasonEntries || []).map((e) => ({
+    season: e.seasonName, team: e.team, teamId: e.teamId, teamLogo: img.team(e.teamId), apps: num(e.appearances) ?? 0, goals: num(e.goals) ?? 0, assists: num(e.assists) ?? 0,
+    rating: num(e.rating?.rating), comps: (e.tournamentStats || []).filter((t) => !t.isFriendly).map((t) => ({ league: t.leagueName, leagueId: t.leagueId, apps: num(t.appearances) ?? 0, goals: num(t.goals) ?? 0, assists: num(t.assists) ?? 0, rating: num(t.rating?.rating) })),
+  }));
 }
 
 /** Para el modal de jugador (mismo formato que espn.player). */
@@ -484,6 +494,40 @@ export async function player(fmId) {
   return { id: p.id, name: p.name, photo: p.photo, age: p.age, nationality: p.country, height: p.height, weight: '', injured: !!p.injury, fmId: p.id,
     competitions: [{ league: `${p.season.league} ${p.season.season}`.trim(), leagueLogo: img.league(p.season.leagueId), team: p.team, teamLogo: p.teamLogo, position: p.position, apps: p.season.apps, minutes: p.season.minutes, rating: p.season.rating,
       goals: p.season.goals, assists: p.season.assists, shots: 0, shotsOn: 0, keyPasses: 0, tackles: 0, foulsCommitted: 0, foulsDrawn: 0, yellow: p.season.yellow, red: p.season.red, penScored: 0 }] };
+}
+
+/** Buscador general de FotMob: jugadores, equipos y ligas. */
+export async function searchAll(q) {
+  const term = String(q || '').trim();
+  if (term.length < 2) return { players: [], teams: [], leagues: [] };
+  const j = await get(`search/suggest?term=${encodeURIComponent(term)}&lang=es`, DAY);
+  const all = (Array.isArray(j) ? j : []).flatMap((g) => g.suggestions || []);
+  const uniq = (arr) => arr.filter((x, i) => arr.findIndex((y) => y.id === x.id) === i);
+  return {
+    players: uniq(all.filter((s) => s.type === 'player' && !s.isCoach)).slice(0, 8).map((s) => ({ id: Number(s.id), name: s.name, team: s.teamName || '', teamId: s.teamId || null, teamLogo: img.team(s.teamId), photo: img.player(s.id) })),
+    teams: uniq(all.filter((s) => s.type === 'team')).slice(0, 8).map((s) => ({ id: `fm_${s.id}`, fmId: Number(s.id), name: s.name, league: s.leagueName || '', logo: img.team(s.id) })),
+    leagues: uniq(all.filter((s) => s.type === 'league')).slice(0, 6).map((s) => ({ fmId: Number(s.id), name: s.name, country: s.ccode || '', logo: img.league(s.id) })),
+  };
+}
+
+/** Ficha de equipo (FotMob). */
+export async function team(fmId) {
+  const j = await get(`teams?id=${fmId}`, 3600);
+  const D = j.details || {};
+  const fx = (m) => {
+    const st = status(m.status || {}); const [hg, ag] = scorePair(m.status?.scoreStr);
+    const hs = m.home?.score ?? hg, as = m.away?.score ?? ag;
+    return { id: `fm_${m.id}`, date: m.status?.utcTime, timestamp: Math.floor(Date.parse(m.status?.utcTime) / 1000), status: st, referee: null, venue: null,
+      league: { id: (BY_FM.get(m.tournament?.leagueId)?.id) ?? 900000 + Number(m.tournament?.leagueId || 0), name: m.tournament?.name || '', country: '', logo: img.league(m.tournament?.leagueId), flag: null, round: '', season: 0 },
+      home: { id: Number(m.home?.id), name: m.home?.name, logo: img.team(m.home?.id), winner: st.finished ? hs > as : null }, away: { id: Number(m.away?.id), name: m.away?.name, logo: img.team(m.away?.id), winner: st.finished ? as > hs : null },
+      goals: st.finished || st.live ? { home: hs, away: as } : { home: null, away: null }, halftime: null };
+  };
+  const fixtures = (j.fixtures?.allFixtures?.fixtures || []).filter((m) => !/friendl/i.test(m.tournament?.name || '')).map(fx);
+  const squad = (j.squad?.squad || []).filter((g) => g.title !== 'coach').flatMap((g) => (g.members || []).map((p) => ({ id: Number(p.id), name: p.name, number: p.shirtNumber ?? null, pos: { keepers: 'Portero', defenders: 'Defensa', midfielders: 'Centrocampista', attackers: 'Delantero' }[g.title] || g.title, age: p.age ?? null, country: p.cname || '', photo: img.player(p.id) })));
+  const coach = (j.squad?.squad || []).find((g) => g.title === 'coach')?.members?.[0];
+  const lg = { table: j.table }; // misma forma que leagues?id
+  return { id: `fm_${fmId}`, fmId: Number(fmId), name: D.name, logo: img.team(fmId), country: D.country || '', league: D.primaryLeagueName || '', leagueFm: D.primaryLeagueId || null, leagueId: BY_FM.get(D.primaryLeagueId)?.id ?? null,
+    venue: j.overview?.venue?.widget?.name || '', coach: coach ? { name: coach.name, photo: img.player(coach.id) } : null, color: D.teamColors?.darkMode || null, fixtures, squad, standings: standingsOf(lg, Number(fmId)) };
 }
 
 /** Buscador de jugadores. */

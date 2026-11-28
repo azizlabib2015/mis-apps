@@ -1,0 +1,92 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, CalendarDays, ListOrdered, Users } from 'lucide-react';
+import { teamPage, type TeamPage } from '../lib/extra';
+import { useFavs } from '../lib/favs';
+import { Avatar, Card, Crest, Empty, FormPills, Skeleton, StatusBadge, fmtDate } from '../components/ui';
+import FavStar from '../components/FavStar';
+import type { Fixture } from '../api';
+
+export function FixtureRow({ f, teamId }: { f: Fixture; teamId?: number }) {
+  const res = f.status.finished && teamId != null ? (() => { const home = f.home.id === teamId; const gf = home ? f.goals.home! : f.goals.away!, ga = home ? f.goals.away! : f.goals.home!; return gf > ga ? 'w' : gf < ga ? 'l' : 'd'; })() : '';
+  return (
+    <Link to={`/match/${f.id}`} className="tm-fx">
+      <span className="ev-date">{fmtDate(f.date)}</span>
+      <span className="tm-teams"><span><Crest team={f.home} size={18} />{f.home.name}</span><span><Crest team={f.away} size={18} />{f.away.name}</span></span>
+      {f.status.finished ? <span className={`res ${res}`}>{f.goals.home}-{f.goals.away}</span> : <StatusBadge f={f} />}
+      <small className="muted tm-lg">{f.league.name}</small>
+    </Link>
+  );
+}
+
+export default function Team() {
+  const { id = '' } = useParams();
+  const [t, setT] = useState<TeamPage | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const favs = useFavs();
+  useEffect(() => {
+    let alive = true; setT(null); setErr(null);
+    teamPage(id).then((x) => alive && setT(x)).catch((e) => alive && setErr(e.message));
+    return () => { alive = false; };
+  }, [id]);
+  const tid = t ? Number(String(t.id).replace(/^(fm|lp)_/, '').split('_')[0]) : 0;
+  const { past, next } = useMemo(() => {
+    const now = Date.now() / 1000;
+    const fx = (t?.fixtures || []).slice().sort((a, b) => a.timestamp - b.timestamp);
+    return { past: fx.filter((f) => f.status.finished).reverse(), next: fx.filter((f) => !f.status.finished && f.timestamp > now - 3 * 3600) };
+  }, [t]);
+  if (err) return <div className="page"><Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link><Empty>⚠️ No se pudo cargar el equipo ({err}).</Empty></div>;
+  if (!t) return <div className="page"><Skeleton h={160} /><Skeleton h={320} /></div>;
+  const form = past.slice(0, 5).reverse().map((f) => { const home = f.home.id === tid; const gf = home ? f.goals.home! : f.goals.away!, ga = home ? f.goals.away! : f.goals.home!; return gf > ga ? 'W' : gf < ga ? 'L' : 'D'; }).join('');
+  const favId = t.source === 'lp' ? `lp_${tid}` : t.id;
+  const playerLink = (pid: number) => (t.source === 'lp' ? `/jugador/lp_${pid}` : `/jugador/${pid}`);
+  const compLink = t.source === 'lp' && t.leagueId ? `/competicion/${t.leagueId}` : t.leagueId ? `/?liga=${t.leagueId}` : null;
+  return (
+    <div className="page team-page">
+      <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
+      <section className="pl-hero card">
+        <Crest team={{ name: t.name, logo: t.logo }} size={96} />
+        <div className="pl-main">
+          <h1>{t.name}</h1>
+          <div className="pl-team">{compLink ? <Link to={compLink}>{t.league}</Link> : t.league}{t.place && <small className="muted"> · {t.place}</small>}{t.venue && <small className="muted"> · {t.venue}</small>}</div>
+          {form && <FormPills form={form} />}
+          <div className="pl-actions"><FavStar on={favs.hasTeam(favId)} onClick={() => favs.toggleTeam({ id: favId, name: t.name, logo: t.logo, league: t.league })} /></div>
+        </div>
+      </section>
+      <div className="grid-2">
+        <Card title="Próximos partidos" icon={<CalendarDays size={16} />}>{next.length ? next.slice(0, 5).map((f) => <FixtureRow key={String(f.id)} f={f} teamId={tid} />) : <Empty>Sin partidos programados.</Empty>}</Card>
+        <Card title="Últimos resultados" icon={<CalendarDays size={16} />}>{past.length ? past.slice(0, 8).map((f) => <FixtureRow key={String(f.id)} f={f} teamId={tid} />) : <Empty>Sin resultados.</Empty>}</Card>
+      </div>
+      <Card title={<>Plantilla <small className="muted">· {t.squad.length} jugadores</small></>} icon={<Users size={16} />}>
+        {t.squad.length === 0 ? <Empty>Plantilla no disponible.</Empty> : (
+          <div className="table-wrap">
+            <table className="pl-table">
+              <thead><tr><th>Jugador</th><th>Posición</th><th>Edad</th>{t.source === 'lp' && <><th>PJ</th><th>PT</th><th>Min</th><th>⚽</th><th>🟨</th><th>🟥</th></>}</tr></thead>
+              <tbody>{t.squad.map((p) => (
+                <tr key={p.id}>
+                  <td><Link to={playerLink(p.id)} className="pcell"><Avatar name={p.name} photo={p.photo} size={30} /><div><b>{p.number != null && <span className="muted">{p.number} · </span>}{p.name}</b>{p.fullName && <small>{p.fullName}</small>}</div></Link></td>
+                  <td className="muted">{p.pos}</td><td>{p.age ?? '—'}</td>
+                  {t.source === 'lp' && <><td>{p.apps}</td><td>{p.starts}</td><td>{p.minutes}</td><td>{p.goals || ''}</td><td>{p.yellow || ''}</td><td>{p.red || ''}</td></>}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      {t.standings.length > 0 && (
+        <Card title="Clasificación" icon={<ListOrdered size={16} />}>
+          <div className="table-wrap">
+            <table className="pl-table">
+              <thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>Pts</th></tr></thead>
+              <tbody>{t.standings.map((r) => (
+                <tr key={r.team.id} className={r.team.id === tid ? 'me' : ''}><td>{r.rank}</td>
+                  <td><Link to={`/equipo/${t.source}_${r.team.id}${t.source === 'lp' && t.compId ? `_${t.compId}` : ''}`} className="ev-opp"><Crest team={r.team} size={18} />{r.team.name}</Link></td>
+                  <td>{r.played}</td><td>{r.win}</td><td>{r.draw}</td><td>{r.lose}</td><td>{r.gf}</td><td>{r.ga}</td><td><b>{r.points}</b></td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

@@ -6,11 +6,11 @@ export type Fixture = {
   status: Status; league: League; home: Team; away: Team; goals: { home: number | null; away: number | null };
   halftime: { home: number | null; away: number | null } | null;
   extra?: { corners: number | null; cards: number | null };
-  refereeInfo?: RefereeInfo | null; fm?: { matchId: number; leagueId: number } | null;
+  refereeInfo?: RefereeInfo | null; fm?: { matchId: number; leagueId: number } | null; lp?: { compId: number; matchId: number; jornada?: number } | null;
 };
 export type RefereeInfo = { name: string; id: number | null; country?: string; countryCode?: string };
 export type MatchEvent = { minute: number; extra: number | null; teamId: number; type: 'Goal' | 'Card' | 'subst' | 'Var'; detail: string; comments?: string | null; player: { id: number; name: string } | null; assist: { id: number; name: string } | null };
-export type LineupPlayer = { id: number; fmId?: number; name: string; number: number; pos: string; grid?: string | null; photo: string | null };
+export type LineupPlayer = { id: number; fmId?: number; lpId?: number; name: string; number: number; pos: string; grid?: string | null; photo: string | null };
 export type Lineup = { teamId: number; formation: string; coach: { name: string; photo: string | null } | null; startXI: LineupPlayer[]; substitutes: LineupPlayer[] };
 export type PlayerLine = {
   id: number; fmId?: number; name: string; photo: string | null; number?: number; pos?: string; rating: number | null; minutes: number; captain?: boolean; substitute?: boolean;
@@ -36,15 +36,15 @@ export type Recent = {
 export type SeasonResult = { date: string; isHome: boolean; opp: string; oppLogo: string | null; gf: number; ga: number };
 export type TeamProfile = { team: Team; season: Season | null; recent: Recent[]; results?: SeasonResult[] };
 export type StandingRow = { rank: number; team: Team; points: number; played: number; win: number; draw: number; lose: number; gf: number; ga: number; diff: number; form: string | null; description: string | null };
-export type SquadPlayer = { id: number; fmId?: number; name: string; photo: string | null; pos: string; apps: number; starts: number; minutes: number; goals: number; assists: number; shots: number; shotsOn: number; foulsCommitted: number; foulsDrawn: number; yellow: number; red: number; teamId: number };
+export type SquadPlayer = { id: number; fmId?: number; lpId?: number; name: string; photo: string | null; pos: string; apps: number; starts: number; minutes: number; goals: number; assists: number; shots: number; shotsOn: number; foulsCommitted: number; foulsDrawn: number; yellow: number; red: number; teamId: number };
 export type BookOdds = { source: string; odds: Record<string, number>; ah?: { line: number; home: number; away: number } | null };
 export type Analysis = {
-  fixtureId: number | string; book?: BookOdds | null; squadStats?: { home: SquadPlayer[]; away: SquadPlayer[] }; sources?: { espn?: boolean; fotmob?: boolean; footballData?: boolean }; home: TeamProfile; away: TeamProfile; h2h: Fixture[];
+  fixtureId: number | string; book?: BookOdds | null; squadStats?: { home: SquadPlayer[]; away: SquadPlayer[] }; sources?: { espn?: boolean; fotmob?: boolean; lapreferente?: boolean; footballData?: boolean }; home: TeamProfile; away: TeamProfile; h2h: Fixture[];
   prediction: { advice: string; winner?: string; percent: { home: string; draw: string; away: string } } | null;
   standings: StandingRow[]; injuries: { teamId: number; player: { id: number; name: string; photo: string | null }; type: string; reason: string }[];
 };
 export type PlayerSeason = {
-  id: number; fmId?: number; name: string; photo: string | null; age: number; nationality: string; height: string; weight: string; injured: boolean;
+  id: number; fmId?: number; lpId?: number; name: string; photo: string | null; age: number; nationality: string; height: string; weight: string; injured: boolean;
   competitions: { league: string; leagueLogo: string | null; team: string; teamLogo: string | null; position: string; apps: number; minutes: number; rating: number | null; goals: number; assists: number; shots: number; shotsOn: number; keyPasses: number; tackles: number; foulsCommitted: number; foulsDrawn: number; yellow: number; red: number; penScored: number }[];
 };
 export type Account = { name: string; email: string; plan: string; end: string; active: boolean; used: number; limit: number };

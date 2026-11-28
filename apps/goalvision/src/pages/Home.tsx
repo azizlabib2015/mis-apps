@@ -6,6 +6,8 @@ import { api, type Fixture } from '../api';
 import { useMeta } from '../App';
 import { Crest, Empty, LiveDot, Skeleton, StatusBadge, fmtTime, teamColor } from '../components/ui';
 import { useLocal } from '../lib/useLocal';
+import { useFavs } from '../lib/favs';
+import { isLpLeague } from '../lib/extra';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
@@ -23,10 +25,14 @@ export default function Home() {
   const [fixtures, setFixtures] = useState<Fixture[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
-  const [league, setLeague] = useState<number | null>(null);
+  const [league, setLeagueState] = useState<number | null>(() => Number(sp.get('liga')) || null);
+  const setLeague = (l: number | null) => { setLeagueState(l); const n = new URLSearchParams(sp); if (l == null) n.delete('liga'); else n.set('liga', String(l)); setSp(n, { replace: true }); };
+  useEffect(() => { const l = Number(sp.get('liga')) || null; setLeagueState(l); }, [sp]);
   const [q, setQ] = useState('');
   const [drawer, setDrawer] = useState(false);
-  const [favLeagues, setFavLeagues] = useLocal<number[]>('gv.favLeagues', [140, 39, 2]);
+  const favs = useFavs();
+  const favLeagues = favs.leagues;
+  const setFavLeagues = (next: number[]) => { const changed = next.length > favLeagues.length ? next.find((x) => !favLeagues.includes(x)) : favLeagues.find((x) => !next.includes(x)); if (changed != null) { const l = meta?.leagues.find((x) => x.id === changed); favs.toggleLeague(changed, isLpLeague(changed) && l ? { id: changed, name: l.name, country: l.country } : undefined); } };
   const [favMatches, setFavMatches] = useLocal<(number | string)[]>('gv.favMatches', []);
   const nav = useNavigate();
 
@@ -78,6 +84,7 @@ export default function Home() {
         <button className={`side-item ${league == null ? 'active' : ''}`} onClick={() => setLeague(null)}>
           <Trophy size={16} /><span>Todas las ligas</span><em>{fixtures?.length ?? '…'}</em>
         </button>
+        <Link to="/regional" className="side-item side-regional">🇪🇸 Fútbol regional · Tercera Fed. y regionales</Link>
         {favLeagues.length > 0 && <div className="side-label">Favoritas</div>}
         {meta?.leagues.filter((l) => favLeagues.includes(l.id)).map((l) => <LeagueBtn key={l.id} l={l} n={counts.get(l.id)} active={league === l.id} fav onClick={() => setLeague(l.id)} onFav={() => setFavLeagues(toggle(favLeagues, l.id))} />)}
         <div className="side-label">Top 55 competiciones</div>

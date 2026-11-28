@@ -9,6 +9,8 @@ import { Crest, LiveDot, ProbTriple, Skeleton, StatusBadge, Empty, fmtTime, team
 import { flagOf } from './Home';
 import { RefereeTab } from '../components/RefereeTab';
 import { backfillLeague, refereeStats, type BackfillProgress, type RefStats } from '../lib/extra';
+// @ts-expect-error módulo JS
+import { backfillReferees as lpBackfill } from '../data/lapreferente.js';
 import { SummaryTab, FoulsTab, MarketsTab, StatsTab, EventsTab, LineupsTab, PlayersTab, MinutesTab, H2HTab, TableTab } from '../components/MatchTabs';
 
 const TABS = [
@@ -16,6 +18,13 @@ const TABS = [
   ['alineaciones', 'Alineaciones', Shirt], ['jugadores', 'Jugadores', Users], ['faltas', 'Faltas', Hand], ['arbitro', 'Árbitro', Gavel], ['minutos', 'Minutos', Clock3], ['h2h', 'H2H', History], ['tabla', 'Clasificación', ListOrdered],
 ] as const;
 export type TabKey = (typeof TABS)[number][0];
+
+/** Enlace a la ficha del equipo según la fuente del partido. */
+function teamHref(f: MatchDetail['fixture'], teamId: number) {
+  if (f.lp) return `/equipo/lp_${teamId}_${f.lp.compId}`;
+  if (String(f.id).startsWith('fm_')) return `/equipo/fm_${teamId}`;
+  return `/equipo/q_${encodeURIComponent(teamId === f.home.id ? f.home.name : f.away.name)}`;
+}
 
 export default function Match() {
   const { id } = useParams();
@@ -48,23 +57,25 @@ export default function Match() {
   const refInfo = m?.fixture.refereeInfo || (m?.fixture.referee ? { name: m.fixture.referee, id: null } : null);
   const refKey = refInfo ? `${refInfo.id ?? ''}|${refInfo.name}` : '';
   const fmLeague = m?.fixture.fm?.leagueId ?? null;
+  const lpComp = m?.fixture.lp?.compId ?? null;
+  const refLeague = fmLeague ?? (lpComp ? 700000 + lpComp : null);
   const loadRef = useCallback(async () => {
     if (!refInfo) return null;
-    const s = await refereeStats(refInfo, fmLeague).catch(() => null);
+    const s = await refereeStats(refInfo, refLeague).catch(() => null);
     setRs(s); return s;
-  }, [refKey, fmLeague]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [refKey, refLeague]); // eslint-disable-line react-hooks/exhaustive-deps
   const runBackfill = useCallback(async (max: number) => {
-    if (!fmLeague || bf) return;
+    if ((!fmLeague && !lpComp) || bf) return;
     setBf({ done: 0, todo: 0, total: 0, missing: 0 });
-    await backfillLeague(fmLeague, { max, onProgress: setBf }).catch(() => null);
+    await (fmLeague ? backfillLeague(fmLeague, { max, onProgress: setBf }) : lpBackfill(lpComp, { max, onProgress: setBf })).catch(() => null);
     setBf(null); await loadRef();
-  }, [fmLeague, bf, loadRef]);
+  }, [fmLeague, lpComp, bf, loadRef]);
   useEffect(() => {
     if (!refKey) { setRs(null); return; }
     let alive = true; setRsLoading(true);
-    loadRef().then((s) => { if (!alive) return; setRsLoading(false); if ((s?.n ?? 0) < 8 && fmLeague) runBackfill(25); });
+    loadRef().then((s) => { if (!alive) return; setRsLoading(false); if ((s?.n ?? 0) < 8 && (fmLeague || lpComp)) runBackfill(25); });
     return () => { alive = false; };
-  }, [refKey, fmLeague]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [refKey, refLeague]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // factor del árbitro (con prudencia: se encoge hacia 1 si tiene pocos partidos)
   const refF = useMemo(() => {
@@ -94,7 +105,7 @@ export default function Match() {
         </div>
         <div className="hero-main">
           <div className="hero-team">
-            <Crest team={f.home} size={96} /><h2>{f.home.name}</h2>
+            <Link to={teamHref(f, f.home.id)} className="hero-tlink"><Crest team={f.home} size={96} /><h2>{f.home.name}</h2></Link>
             <ul className="scorers">{side(f.home.id).map((s, i) => <li key={i} className={s.k}>{s.k === 'g' ? '⚽' : '🟥'} {s.txt}</li>)}</ul>
           </div>
           <div className="hero-score">
@@ -106,7 +117,7 @@ export default function Match() {
             {f.status.live && <div className="live-progress"><div style={{ width: `${Math.min(100, ((f.status.elapsed || 0) / 90) * 100)}%` }} /></div>}
           </div>
           <div className="hero-team">
-            <Crest team={f.away} size={96} /><h2>{f.away.name}</h2>
+            <Link to={teamHref(f, f.away.id)} className="hero-tlink"><Crest team={f.away} size={96} /><h2>{f.away.name}</h2></Link>
             <ul className="scorers">{side(f.away.id).map((s, i) => <li key={i} className={s.k}>{s.k === 'g' ? '⚽' : '🟥'} {s.txt}</li>)}</ul>
           </div>
         </div>
@@ -133,7 +144,7 @@ export default function Match() {
             <>
               {tab === 'resumen' && a && mk && <SummaryTab m={m} a={a} mk={mk} ins={ins} go={setTab} rs={rs} />}
               {tab === 'mercados' && a && mk && <MarketsTab m={m} mk={mk} book={a.book} a={a} rs={rs} />}
-              {tab === 'arbitro' && <RefereeTab m={m} rs={rs} loading={rsLoading} progress={bf} onMore={fmLeague ? () => runBackfill(60) : undefined} />}
+              {tab === 'arbitro' && <RefereeTab m={m} rs={rs} loading={rsLoading} progress={bf} onMore={fmLeague || lpComp ? () => runBackfill(60) : undefined} />}
               {tab === 'stats' && <StatsTab m={m} a={a} />}
               {tab === 'eventos' && <EventsTab m={m} />}
               {tab === 'alineaciones' && <LineupsTab m={m} a={a} />}
