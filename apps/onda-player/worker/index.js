@@ -8,6 +8,7 @@
 //
 // Solo atiende a la propia app (no es un proxy abierto) y no guarda nada: ni listas, ni usuarios, ni vídeo.
 import { appEnabled, trackEvent } from '../../../packages/db/index.js';
+import { rawFetch } from './rawhttp.js';
 
 const APP = 'onda-player';
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
@@ -29,7 +30,7 @@ function fromApp(request, origin) {
 const PRIVATE = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[?::1\]?|.*\.local$)/i;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
-async function proxy(request, url) {
+async function proxy(request, url, env) {
   if (!fromApp(request, url.origin)) return new Response('Solo disponible desde Onda Player', { status: 403 });
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Método no permitido', { status: 405 });
 
@@ -41,27 +42,41 @@ async function proxy(request, url) {
   } catch {
     return new Response('Dirección no válida', { status: 400 });
   }
-  if (PRIVATE.test(target.hostname)) {
+  if (PRIVATE.test(target.hostname) && !env?.ALLOW_PRIVATE) {
     return new Response('Las direcciones de tu red local solo funcionan con la app instalada o con el servidor de tu Mac', { status: 400 });
-  }
-  if (IPV4.test(target.hostname)) {
-    // Limitación de Cloudflare: desde un Worker solo se puede pedir a nombres de dominio, no a IPs.
-    return new Response('Este proveedor usa una dirección IP; la versión web no puede conectar con él. Usa la app instalada.', { status: 502 });
   }
 
   const headers = { 'User-Agent': UA, Accept: request.headers.get('Accept') || '*/*' };
   const range = request.headers.get('Range');
   if (range) headers.Range = range;
   try {
-    const upstream = await fetch(target, { method: request.method, headers, redirect: 'follow' });
+    // fetch() no puede pedir a una IP desde un Worker: en ese caso se habla HTTP directamente por TCP.
+    const upstream = IPV4.test(target.hostname)
+      ? await rawFetch(target, { method: request.method, headers })
+      : await fetch(target, { method: request.method, headers, redirect: 'manual' });
+
+    // Las redirecciones se devuelven al navegador apuntando otra vez a la pasarela. Así el navegador
+    // conoce la dirección final y los fragmentos relativos de la emisión se resuelven contra ella.
+    const location = upstream.headers.get('Location');
+    if (upstream.status >= 300 && upstream.status < 400 && location) {
+      const next = new URL(location, target);
+      if (!/^https?:$/.test(next.protocol)) return new Response('Redirección no válida', { status: 502 });
+      const path = `/proxy/${next.protocol.replace(':', '')}/${next.host}${next.pathname}${next.search}`;
+      return new Response(null, { status: 302, headers: { Location: path, 'Cache-Control': 'no-store' } });
+    }
+
     const out = new Headers({ 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': url.origin });
     for (const name of PASS) {
       const value = upstream.headers.get(name);
       if (value) out.set(name, value);
     }
+    // Pista para diagnosticar desde la app (qué servidor respondió y con qué código).
+    out.set('X-Onda-Upstream', `${upstream.status} ${target.host}`);
+    out.set('Access-Control-Expose-Headers', 'X-Onda-Upstream');
     return new Response(upstream.body, { status: upstream.status, headers: out });
   } catch (e) {
-    return new Response(`No se pudo conectar con el proveedor: ${e?.message ?? e}`, { status: 502 });
+    const detail = `No se pudo conectar con ${target.host}: ${e?.message ?? e}`;
+    return new Response(detail, { status: 502, headers: { 'X-Onda-Upstream': `error ${target.host}`, 'Access-Control-Expose-Headers': 'X-Onda-Upstream' } });
   }
 }
 
@@ -71,7 +86,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
-    if (url.pathname.startsWith('/proxy/')) return proxy(request, url);
+    if (url.pathname.startsWith('/proxy/')) return proxy(request, url, env);
 
     const isPage = !/\.[a-z0-9]+$/i.test(url.pathname);
     if (isPage && env.DB && !(await appEnabled(env.DB, APP).catch(() => true))) {

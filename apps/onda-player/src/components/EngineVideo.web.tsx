@@ -55,7 +55,12 @@ export default function EngineVideo({ url, compact, muted, fit, startAt, control
         hls.destroy();
         // Primer fallo de red: puede ser un bloqueo del proveedor al navegador.
         if (!viaProxy && data.type === Hls.ErrorTypes.NETWORK_ERROR) startHls(true);
-        else fail(data.details || 'Error de reproducción');
+        else {
+          // Detalle útil para diagnosticar: código HTTP y servidor que respondió (lo añade la pasarela).
+          const res = data.response as { code?: number } | undefined;
+          const via = (data.networkDetails as XMLHttpRequest | undefined)?.getResponseHeader?.('X-Onda-Upstream');
+          fail([data.details || 'Error de reproducción', res?.code ? `HTTP ${res.code}` : '', via ? `(${via})` : ''].filter(Boolean).join(' · '));
+        }
       });
       hls.loadSource(url);
       hls.attachMedia(video);
