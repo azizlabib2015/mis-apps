@@ -97,7 +97,7 @@ function PicksInner() {
   const base = useMemo(() => inRange.filter((f) =>
     (!leagueSel.length || leagueSel.includes(f.league.id)) &&
     (!onlyFav || favs.hasLeague(f.league.id) || favs.matches.includes(f.id)) &&
-    (!pending || !f.status.finished) &&
+    (!pending || (!f.status.finished && !f.status.live && Date.parse(f.date) > Date.now() - 5 * 60000)) &&
     (!teamQ || norm(f.home.name).includes(teamQ) || norm(f.away.name).includes(teamQ) || `${f.home.name} ${f.away.name}`.toLowerCase().includes(team.toLowerCase())) &&
     (!myTeams || [f.home.name, f.away.name].some((n) => favTeamNames.some((t) => t && (norm(n) === t || norm(n).includes(t) || t.includes(norm(n))))))
   ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
