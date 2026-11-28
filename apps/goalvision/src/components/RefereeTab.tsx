@@ -2,6 +2,7 @@ import { Database, Gavel, RefreshCw } from 'lucide-react';
 import type { MatchDetail } from '../api';
 import type { BackfillProgress, RefStats } from '../lib/extra';
 import { Card, Empty, Skeleton, fmtDate } from './ui';
+import { CardIcon } from './Icons';
 
 const f1 = (v: number | null | undefined, d = 2) => (v == null ? '—' : v.toFixed(d));
 function Kpi({ label, v, lg, d = 2, hint }: { label: string; v: number | null; lg?: number | null; d?: number; hint?: string }) {
@@ -65,7 +66,7 @@ export function RefereeTab({ m, rs, loading, progress, onMore }: { m: MatchDetai
         <Card title="Sus últimos partidos">
           <div className="table-wrap">
             <table className="ref-table">
-              <thead><tr><th>Fecha</th><th>Partido</th><th>Res.</th><th title="Amarillas local-visitante">🟨</th><th title="Rojas">🟥</th><th>Faltas</th><th>Córners</th><th>Pen.</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Partido</th><th>Res.</th><th title="Amarillas local-visitante"><CardIcon /></th><th title="Rojas"><CardIcon red /></th><th>Faltas</th><th>Córners</th><th>Pen.</th></tr></thead>
               <tbody>
                 {rs!.rows.map((r) => (
                   <tr key={r.id}>

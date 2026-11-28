@@ -110,7 +110,7 @@ export function MarketDetail({ pick, a, mk, rs, onClose }: { pick: MarketPick; a
                 ))}
               </div>
             )}
-            <p className="muted md-note">✔ = la apuesta se habría cumplido en ese partido. Cuantos más ✔ en partidos recientes, temporada y H2H, más respaldada está la probabilidad del modelo ({pct(pick.p, 1)}).</p>
+            <p className="muted md-note">La marca verde indica que la apuesta se habría cumplido en ese partido. Cuantas más marcas verdes en partidos recientes, temporada y H2H, más respaldada está la probabilidad del modelo ({pct(pick.p, 1)}).</p>
           </>
         )}
       </motion.div>

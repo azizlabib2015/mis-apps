@@ -8,6 +8,7 @@ import { Avatar, Card, Crest, Empty, Ring, Skeleton, fmtDate } from '../componen
 import FavStar from '../components/FavStar';
 import { BarChart, LineChart, SplitBar } from '../components/Charts';
 import { track } from '../lib/track';
+import { AssistIcon, CardIcon, GoalIcon } from '../components/Icons';
 
 type FmFull = PlayerProfile & { career: FmCareer[]; national: FmCareer[]; clubs: FmClub[] };
 const per90 = (v: number, min: number) => (min ? (v / min) * 90 : 0);
@@ -40,7 +41,7 @@ export default function Player() {
     return () => { alive = false; };
   }, [id, isLp]);
 
-  if (err) return <div className="page"><Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link><Empty>⚠️ No se pudo cargar el jugador ({err}).</Empty></div>;
+  if (err) return <div className="page"><Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link><Empty>No se pudo cargar el jugador ({err}).</Empty></div>;
   const P = fm || lp;
   if (!P) return <div className="page"><Skeleton h={180} /><Skeleton h={300} /></div>;
   const favId = isLp ? id : String(P.id);
@@ -112,7 +113,7 @@ function FmBody({ p }: { p: FmFull }) {
         <Card title={<>Carrera profesional <small className="muted">· {fmtN(totals.apps)} partidos · {totals.goals} goles · {totals.assists} asistencias</small></>} icon={<History size={16} />}>
           <div className="table-wrap">
             <table className="pl-table">
-              <thead><tr><th>Temporada</th><th>Equipo</th><th>Competiciones</th><th>PJ</th><th>⚽</th><th>🅰️</th><th>Nota</th></tr></thead>
+              <thead><tr><th>Temporada</th><th>Equipo</th><th>Competiciones</th><th>PJ</th><th title="Goles"><GoalIcon /></th><th title="Asistencias"><AssistIcon /></th><th>Nota</th></tr></thead>
               <tbody>{p.career.map((c, i) => (
                 <tr key={i}><td>{c.season}</td><td><span className="ev-opp"><Crest team={{ name: c.team, logo: c.teamLogo }} size={18} /><Link to={`/equipo/fm_${c.teamId}`}>{c.team}</Link></span></td>
                   <td className="muted pl-comps">{c.comps.map((x) => `${x.league} (${x.apps}/${x.goals})`).join(' · ')}</td><td>{c.apps}</td><td>{c.goals}</td><td>{c.assists}</td>
@@ -135,14 +136,14 @@ function FmBody({ p }: { p: FmFull }) {
         {p.recent.length === 0 ? <Empty>Sin partidos recientes.</Empty> : (
           <div className="table-wrap">
             <table className="pl-table">
-              <thead><tr><th>Fecha</th><th>Rival</th><th>Comp.</th><th>Res.</th><th>Min</th><th>⚽</th><th>🅰️</th><th>🟨</th><th>Nota</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Rival</th><th>Comp.</th><th>Res.</th><th>Min</th><th title="Goles"><GoalIcon /></th><th title="Asistencias"><AssistIcon /></th><th title="Tarjetas"><CardIcon /></th><th>Nota</th></tr></thead>
               <tbody>{p.recent.map((r) => (
                 <tr key={r.id} className={!r.played ? 'dim' : ''}>
                   <td>{fmtDate(r.date)}</td><td><span className="ev-opp"><em>{r.isHome ? 'vs' : '@'}</em><Crest team={{ name: r.opp, logo: r.oppLogo }} size={16} />{r.opp}</span></td>
                   <td className="muted">{r.league}</td><td><span className={`res ${r.gf > r.ga ? 'w' : r.gf < r.ga ? 'l' : 'd'}`}>{r.gf}-{r.ga}</span></td>
                   <td>{r.played ? `${r.minutes}'` : r.bench ? 'Banquillo' : '—'}</td>
                   <td>{r.goals ? <b className="hit hit-y"><Check size={12} />{r.goals > 1 ? r.goals : ''}</b> : r.played ? <span className="hit hit-n"><X size={12} /></span> : ''}</td>
-                  <td>{r.assists || ''}</td><td>{r.yellow ? '🟨' : ''}{r.red ? '🟥' : ''}</td>
+                  <td>{r.assists || ''}</td><td>{r.yellow ? <CardIcon /> : null}{r.red ? <CardIcon red /> : null}</td>
                   <td>{r.rating != null ? <span className={`rating ${r.rating >= 7.5 ? 'hi' : r.rating < 6.3 ? 'lo' : ''}`}>{r.rating.toFixed(1)}</span> : '—'}</td>
                 </tr>
               ))}</tbody>
@@ -192,11 +193,11 @@ function LpBody({ p }: { p: LpPlayer }) {
           </>
         );
       })()}
-      <Card title={<>Carrera <small className="muted">· {seasons} temporadas · {fmtN(tot.apps)} partidos · {fmtN(tot.minutes)} min · {tot.goals} goles · {tot.yellow} 🟨 · {tot.red} 🟥</small></>} icon={<History size={16} />}>
+      <Card title={<>Carrera <small className="muted">· {seasons} temporadas · {fmtN(tot.apps)} partidos · {fmtN(tot.minutes)} min · {tot.goals} goles · {tot.yellow} amarillas · {tot.red} rojas</small></>} icon={<History size={16} />}>
         {p.career.length === 0 ? <Empty>Sin trayectoria registrada.</Empty> : (
           <div className="table-wrap">
             <table className="pl-table">
-              <thead><tr><th>Temporada</th><th>Equipo</th><th>Competición</th><th title="Convocado">PC</th><th title="Jugados">PJ</th><th title="Titular">PT</th><th>Min</th><th>⚽</th><th>🟨</th><th>🟥</th><th title="Ganados-Empatados-Perdidos">G-E-P</th></tr></thead>
+              <thead><tr><th>Temporada</th><th>Equipo</th><th>Competición</th><th title="Convocado">PC</th><th title="Jugados">PJ</th><th title="Titular">PT</th><th>Min</th><th title="Goles"><GoalIcon /></th><th title="Amarillas"><CardIcon /></th><th title="Rojas"><CardIcon red /></th><th title="Ganados-Empatados-Perdidos">G-E-P</th></tr></thead>
               <tbody>{p.career.map((c, i) => (
                 <tr key={i}><td>{c.season}{c.age ? <small className="muted"> · {c.age}a</small> : null}</td>
                   <td><span className="ev-opp"><Crest team={{ name: c.team, logo: c.teamLogo }} size={18} />{c.teamId ? <Link to={`/equipo/lp_${c.teamId}`}>{c.team}</Link> : c.team}</span></td>
@@ -210,7 +211,7 @@ function LpBody({ p }: { p: LpPlayer }) {
         {p.recent.length === 0 ? <Empty>Aún no ha jugado esta temporada.</Empty> : (
           <div className="table-wrap">
             <table className="pl-table">
-              <thead><tr><th>Fecha</th><th>Partido</th><th>Comp.</th><th>Titular</th><th>Min</th><th>⚽</th><th>🟨</th><th>🟥</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Partido</th><th>Comp.</th><th>Titular</th><th>Min</th><th title="Goles"><GoalIcon /></th><th title="Amarillas"><CardIcon /></th><th title="Rojas"><CardIcon red /></th></tr></thead>
               <tbody>{p.recent.map((r, i) => (
                 <tr key={i}><td>{r.date ? fmtDate(r.date) : '—'}</td><td>{r.home} <b>{r.hg}-{r.ag}</b> {r.away}</td><td className="muted">{r.league}</td><td>{r.starter ? 'Sí' : 'No'}</td><td>{r.minutes}'</td><td>{r.goals || ''}</td><td>{r.yellow || ''}</td><td>{r.red || ''}</td></tr>
               ))}</tbody>

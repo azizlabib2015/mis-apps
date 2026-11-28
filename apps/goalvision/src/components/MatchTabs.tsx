@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowDownRight, Ban, CircleDot, Clock, Crosshair, Flag, Flame, History, Repeat, Shield, Sparkles, Target, TrendingUp, Trophy, X, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, Hand, Ban, CircleDot, Clock, Crosshair, Flag, Flame, History, Repeat, Shield, Sparkles, Target, TrendingUp, Trophy, X, Zap } from 'lucide-react';
 import { Bar, BarChart, Legend, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { motion } from 'framer-motion';
 import { api, type BookOdds, type Analysis, type Fixture, type LineupPlayer, type MatchDetail, type PlayerLine, type PlayerSeason, type Recent, type TeamProfile } from '../api';
@@ -14,6 +14,7 @@ import type { SquadPlayer } from '../api';
 import type { TabKey } from '../pages/Match';
 import { MarketDetail, type MarketPick } from './MarketDetail';
 import type { RefStats } from '../lib/extra';
+import { GoalIcon } from './Icons';
 
 const ICON: Record<string, React.ReactNode> = { flame: <Flame size={16} />, shield: <Shield size={16} />, swap: <Repeat size={16} />, trend: <TrendingUp size={16} />, down: <ArrowDownRight size={16} />, clock: <Clock size={16} />, card: <span className="ico-card" />, ban: <Ban size={16} />, history: <History size={16} />, flag: <Flag size={16} />, whistle: <span className="ico-whistle">🫳</span> };
 const tip = { contentStyle: { background: '#0f1522', border: '1px solid #253047', borderRadius: 10, fontSize: 12 }, cursor: { fill: 'rgba(255,255,255,.04)' } };
@@ -295,7 +296,7 @@ function RecentChart({ a, k }: { a: Analysis; k: 'corners' | 'yellow' }) {
 }
 
 // ============ EVENTOS ============
-const evIcon = (t: string, d: string) => t === 'Goal' ? (d === 'Missed Penalty' ? '❌' : '⚽') : t === 'Card' ? <i className={`ico-card ${d.includes('Red') ? 'red' : ''}`} /> : t === 'subst' ? '🔄' : '📺';
+const evIcon = (t: string, d: string) => t === 'Goal' ? (d === 'Missed Penalty' ? <X size={14} /> : <GoalIcon />) : t === 'Card' ? <i className={`ico-card ${d.includes('Red') ? 'red' : ''}`} /> : t === 'subst' ? <Repeat size={14} /> : <Target size={14} />;
 export function EventsTab({ m }: { m: MatchDetail }) {
   const f = m.fixture; const ev = m.events;
   if (!ev.length) return <Card><Empty>Todavía no hay eventos en este partido.</Empty></Card>;
@@ -385,7 +386,7 @@ export function LineupsTab({ m, a }: { m: MatchDetail; a: Analysis | null }) {
       <motion.button className="pchip" style={{ left: `${left}%`, top: `${top}%` }} onClick={() => setSel({ p, teamId })} initial={{ scale: 0 }} animate={{ scale: 1 }} whileHover={{ scale: 1.08 }}>
         <div className="pchip-av"><Avatar name={p.name} photo={p.photo} size={44} ring={color} /><span className="pnum" style={{ background: color }}>{p.number}</span>
           {s?.rating && <span className={`prate ${s.rating >= 7.5 ? 'hi' : s.rating >= 6.8 ? 'mid' : 'lo'}`}>{s.rating.toFixed(1)}</span>}
-          <span className="picons">{Array.from({ length: g }).map((_, i) => <span key={i}>⚽</span>)}{y && <i className="ico-card sm" />}{r && <i className="ico-card sm red" />}{out && <span>🔻</span>}</span>
+          <span className="picons">{Array.from({ length: g }).map((_, i) => <span key={i}><GoalIcon size={11} /></span>)}{y && <i className="ico-card sm" />}{r && <i className="ico-card sm red" />}{out && <span><ArrowDownRight size={11} /></span>}</span>
         </div>
         <span className="pname">{p.name.split(' ').slice(-1)[0]}</span>
       </motion.button>
@@ -405,7 +406,7 @@ export function LineupsTab({ m, a }: { m: MatchDetail; a: Analysis | null }) {
         {[lh, la].map((l, i) => (
           <Card key={l.teamId} title={<>Banquillo · {i === 0 ? f.home.name : f.away.name}</>}>
             {l.coach && <div className="coach"><Avatar name={l.coach.name} photo={l.coach.photo} size={34} /><div><small>Entrenador</small><b>{l.coach.name}</b></div></div>}
-            <div className="bench">{l.substitutes.map((p) => { const came = m.events.find((e) => e.type === 'subst' && e.player?.id === p.id); return <button key={p.id} className="bench-p" onClick={() => setSel({ p, teamId: l.teamId })}><Avatar name={p.name} photo={p.photo} size={30} /><span>{p.number}</span><b>{p.name}</b>{came && <em>🔺 {came.minute}'</em>}</button>; })}</div>
+            <div className="bench">{l.substitutes.map((p) => { const came = m.events.find((e) => e.type === 'subst' && e.player?.id === p.id); return <button key={p.id} className="bench-p" onClick={() => setSel({ p, teamId: l.teamId })}><Avatar name={p.name} photo={p.photo} size={30} /><span>{p.number}</span><b>{p.name}</b>{came && <em>Entra {came.minute}'</em>}</button>; })}</div>
           </Card>
         ))}
       </div>
@@ -472,7 +473,7 @@ export function PlayerModal({ id, name, photo, season, match, starter, fixtureId
           <Avatar name={name} photo={photo || p?.photo} size={84} ring="var(--lime)" />
           <div><h3>{name}</h3>{p && <small className="muted">{[c?.position, p.age && `${p.age} años`, p.nationality, p.height].filter(Boolean).join(' · ')}</small>}{c && <div className="pm-team">{c.teamLogo && <img src={c.teamLogo} alt="" />}{c.team} · {c.league}</div>}{full && <Link className="link pm-full" to={`/jugador/${full}`} onClick={onClose}>Ver ficha completa →</Link>}</div>
         </div>
-        {err && <Empty>⚠️ {err}</Empty>}
+        {err && <Empty>{err}</Empty>}
         {!p && !err && <div className="skeleton" style={{ height: 160 }} />}
         {c && (
           <>
@@ -519,10 +520,10 @@ export function MinutesTab({ a }: { a: Analysis }) {
   return (
     <div className="col">
       <div className="mkt-note"><Clock size={14} />¿Cuándo pasan las cosas? Distribución por tramos de 15' {a.home.season?.minuteSample ? `en los últimos ${a.home.season.minuteSample} partidos de liga` : 'en la temporada'} — clave para mercados de <b>primer gol</b>, <b>goles por mitad</b> y <b>tarjetas por tramo</b>.</div>
-      <Heat title="⚽ Goles a favor por minuto" k="goalsForMinute" color="var(--lime)" />
-      <Heat title="🥅 Goles en contra por minuto" k="goalsAgainstMinute" color="var(--red)" />
-      <Heat title="🟨 Tarjetas amarillas por minuto" k="yellowMinute" color="var(--amber)" />
-      <Heat title="🟥 Tarjetas rojas por minuto" k="redMinute" color="var(--red)" />
+      <Heat title="Goles a favor por minuto" k="goalsForMinute" color="var(--lime)" />
+      <Heat title="Goles en contra por minuto" k="goalsAgainstMinute" color="var(--red)" />
+      <Heat title="Tarjetas amarillas por minuto" k="yellowMinute" color="var(--amber)" />
+      <Heat title="Tarjetas rojas por minuto" k="redMinute" color="var(--red)" />
       <Card title="Amarillas por tramo (comparativa)">
         <div style={{ height: 220 }}><ResponsiveContainer><BarChart data={chart}><XAxis dataKey="b" tick={{ fill: '#7d89a3', fontSize: 11 }} axisLine={false} tickLine={false} /><YAxis tick={{ fill: '#7d89a3', fontSize: 11 }} axisLine={false} tickLine={false} width={24} /><Tooltip {...tip} /><Legend wrapperStyle={{ fontSize: 12 }} /><Bar dataKey={a.home.team.name} fill="var(--lime)" radius={[4, 4, 0, 0]} /><Bar dataKey={a.away.team.name} fill="var(--cyan)" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div>
       </Card>
@@ -557,7 +558,7 @@ export function H2HTab({ a }: { a: Analysis }) {
       <Card title="Últimos enfrentamientos" icon={<History size={16} />}>
         {g.map((f) => (
           <Link to={String(f.id).startsWith('fd_') ? '#' : `/match/${f.id}`} onClick={(e) => String(f.id).startsWith('fd_') && e.preventDefault()} key={f.id} className="h2h-row">
-            <small className="muted">{fmtDate(f.date)}{f.extra && (f.extra.corners != null || f.extra.cards != null) && <em className="h2h-x">🚩{f.extra.corners ?? '–'} · 🟨{f.extra.cards ?? '–'}</em>}</small>
+            <small className="muted">{fmtDate(f.date)}{f.extra && (f.extra.corners != null || f.extra.cards != null) && <em className="h2h-x">{f.extra.corners ?? '–'} córners · {f.extra.cards ?? '–'} tarjetas</em>}</small>
             <span className={`h2h-t r ${f.home.winner ? 'win' : ''}`}>{f.home.name}<Crest team={f.home} size={18} /></span>
             <b className="h2h-s">{f.goals.home} - {f.goals.away}</b>
             <span className={`h2h-t ${f.away.winner ? 'win' : ''}`}><Crest team={f.away} size={18} />{f.away.name}</span>
@@ -625,7 +626,7 @@ export function FoulsTab({ m, a, mk }: { m: MatchDetail; a: Analysis; mk: Market
         return (
           <button key={p.id} className="fl-row" onClick={() => setSel(p)}>
             <span className="fl-rank">{i + 1}</span><Avatar name={p.name} photo={p.photo} size={32} ring={color} />
-            <div className="fl-n"><b>{p.name}</b><small>{p.pos} · {p.minutes}' · {kind === 'c' ? `${p.yellow} 🟨` : `${p.foulsDrawn} recibidas`}</small></div>
+            <div className="fl-n"><b>{p.name}</b><small>{p.pos} · {p.minutes}' · {kind === 'c' ? `${p.yellow} amarillas` : `${p.foulsDrawn} recibidas`}</small></div>
             <div className="fl-bar"><i style={{ width: `${Math.min(100, (r / 4) * 100)}%`, background: color }} /><b>{r.toFixed(1)}</b><small>/90'</small></div>
             <div className="fl-p"><small>1+</small><b>{pct(atLeast(1, lam))}</b></div><div className="fl-p"><small>2+</small><b>{pct(atLeast(2, lam))}</b></div>
           </button>
@@ -635,7 +636,7 @@ export function FoulsTab({ m, a, mk }: { m: MatchDetail; a: Analysis; mk: Market
   return (
     <div className="col">
       <div className="grid-2">
-        <Card title="Faltas: cometidas vs recibidas" icon={<span className="ico-whistle">🫳</span>}>
+        <Card title="Faltas: cometidas vs recibidas" icon={<Hand size={16} />}>
           <TeamsHeader f={f} />
           {hs && as && <><StatBar label="Faltas en este partido" h={hs.Fouls ?? 0} a={as.Fouls ?? 0} invert /><div className="sep" /></>}
           <StatBar label="Cometidas / partido (temporada)" h={+(fd(a.home)?.fouls ?? rec(a.home, 'fouls')).toFixed(1)} a={+(fd(a.away)?.fouls ?? rec(a.away, 'fouls')).toFixed(1)} invert />
@@ -656,7 +657,7 @@ export function FoulsTab({ m, a, mk }: { m: MatchDetail; a: Analysis; mk: Market
           </> : <Empty>No hay datos de faltas suficientes para esta liga.</Empty>}
         </Card>
       </div>
-      <Card title="🔥 Duelos calientes" icon={null}>
+      <Card title="Duelos calientes" icon={<Flame size={16} />}>
         <p className="small muted pad">Cruce entre los jugadores que más faltas reciben y los que más cometen del rival. Cuanto más intenso, más opciones de falta… y de tarjeta.</p>
         {duels.length === 0 ? <Empty>Sin datos suficientes de jugadores.</Empty> : (
           <div className="duels">

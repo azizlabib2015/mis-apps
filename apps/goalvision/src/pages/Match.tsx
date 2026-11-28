@@ -6,9 +6,10 @@ import { api, type Analysis, type MatchDetail } from '../api';
 import { track } from '../lib/track';
 import { buildMarkets, insights } from '../lib/model';
 import { Crest, LiveDot, ProbTriple, Skeleton, StatusBadge, Empty, fmtTime, teamColor } from '../components/ui';
-import { flagOf } from './Home';
+import { Flag } from '../components/Icons';
 import { RefereeTab } from '../components/RefereeTab';
 import { backfillLeague, refereeStats, type BackfillProgress, type RefStats } from '../lib/extra';
+import { CardIcon, GoalIcon } from '../components/Icons';
 // @ts-expect-error módulo JS
 import { backfillReferees as lpBackfill } from '../data/lapreferente.js';
 import { SummaryTab, FoulsTab, MarketsTab, StatsTab, EventsTab, LineupsTab, PlayersTab, MinutesTab, H2HTab, TableTab } from '../components/MatchTabs';
@@ -86,7 +87,7 @@ export default function Match() {
   const mk = useMemo(() => (a ? buildMarkets(a, m || undefined, refF) : null), [a, m, refF]);
   const ins = useMemo(() => (a && mk ? insights(a, mk) : []), [a, mk]);
 
-  if (err && !m) return <div className="page"><Empty>⚠️ {err}</Empty></div>;
+  if (err && !m) return <div className="page"><Empty>{err}</Empty></div>;
   if (!m) return <div className="page"><Skeleton h={260} /><Skeleton h={400} /></div>;
   const f = m.fixture;
   const goals = m.events.filter((e) => e.type === 'Goal' && e.detail !== 'Missed Penalty');
@@ -100,13 +101,13 @@ export default function Match() {
       <motion.section className="hero" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
         <div className="hero-bg" />
         <div className="hero-meta">
-          <span>{f.league.logo ? <img src={f.league.logo} alt="" /> : flagOf(f.league.country)} {f.league.name} · {f.league.round?.replace('Regular Season - ', 'Jornada ')}</span>
-          <span className="muted">{f.venue?.name && <><MapPin size={13} />{f.venue.name}</>} {f.referee && <> · <button className="link hero-ref" onClick={() => setTab('arbitro')}><User size={13} />{f.referee}{rs && rs.n > 0 && rs.yellow != null && <em> · {rs.yellow.toFixed(1)} 🟨/partido</em>}</button></>}</span>
+          <span>{f.league.logo ? <img src={f.league.logo} alt="" /> : <Flag country={f.league.country} size={12} />} {f.league.name} · {f.league.round?.replace('Regular Season - ', 'Jornada ')}</span>
+          <span className="muted">{f.venue?.name && <><MapPin size={13} />{f.venue.name}</>} {f.referee && <> · <button className="link hero-ref" onClick={() => setTab('arbitro')}><User size={13} />{f.referee}{rs && rs.n > 0 && rs.yellow != null && <em> · {rs.yellow.toFixed(1)} amarillas/partido</em>}</button></>}</span>
         </div>
         <div className="hero-main">
           <div className="hero-team">
             <Link to={teamHref(f, f.home.id)} className="hero-tlink"><Crest team={f.home} size={96} /><h2>{f.home.name}</h2></Link>
-            <ul className="scorers">{side(f.home.id).map((s, i) => <li key={i} className={s.k}>{s.k === 'g' ? '⚽' : '🟥'} {s.txt}</li>)}</ul>
+            <ul className="scorers">{side(f.home.id).map((s, i) => <li key={i} className={s.k}>{s.k === 'g' ? <GoalIcon size={12} /> : <CardIcon red sm />} {s.txt}</li>)}</ul>
           </div>
           <div className="hero-score">
             {f.status.live || f.status.finished
@@ -118,7 +119,7 @@ export default function Match() {
           </div>
           <div className="hero-team">
             <Link to={teamHref(f, f.away.id)} className="hero-tlink"><Crest team={f.away} size={96} /><h2>{f.away.name}</h2></Link>
-            <ul className="scorers">{side(f.away.id).map((s, i) => <li key={i} className={s.k}>{s.k === 'g' ? '⚽' : '🟥'} {s.txt}</li>)}</ul>
+            <ul className="scorers">{side(f.away.id).map((s, i) => <li key={i} className={s.k}>{s.k === 'g' ? <GoalIcon size={12} /> : <CardIcon red sm />} {s.txt}</li>)}</ul>
           </div>
         </div>
         {mk ? (

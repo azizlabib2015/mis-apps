@@ -27,7 +27,7 @@ export default function Competition() {
     jornadaFixtures(compId, n).then((x) => alive && setFx(x)).catch(() => alive && setFx([]));
     return () => { alive = false; };
   }, [compId, n]);
-  if (err) return <div className="page"><Link to="/regional" className="back"><ArrowLeft size={16} />Fútbol regional</Link><Empty>⚠️ No se pudo cargar la competición ({err}).</Empty></div>;
+  if (err) return <div className="page"><Link to="/regional" className="back"><ArrowLeft size={16} />Fútbol regional</Link><Empty>No se pudo cargar la competición ({err}).</Empty></div>;
   if (!C) return <div className="page"><Skeleton h={120} /><Skeleton h={400} /></div>;
   const j = C.jornadas.find((x) => x.n === n);
   const idx = C.jornadas.findIndex((x) => x.n === n);

@@ -33,7 +33,7 @@ export default function Regional() {
           {REGIONS.map((r) => <button key={r.id} className="region" onClick={() => setSp({ r: r.id })}><MapPin size={16} /><span>{r.name}</span><small className="muted">Tercera Fed. Grupo {r.group}</small><ChevronRight size={16} /></button>)}
         </div>
       )}
-      {R && (err ? <Empty>⚠️ {err}</Empty> : !comps ? <Skeleton h={400} /> : comps.length === 0 ? <Empty>Sin competiciones.</Empty> : (
+      {R && (err ? <Empty>{err}</Empty> : !comps ? <Skeleton h={400} /> : comps.length === 0 ? <Empty>Sin competiciones.</Empty> : (
         [...groups].sort((a, b) => a[0] - b[0]).map(([tier, list]) => (
           <Card key={tier} title={TIER[tier]}>
             <div className="comp-list">{list.map((c) => (

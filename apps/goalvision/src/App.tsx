@@ -31,7 +31,7 @@ export default function App() {
       <Router>
         <div className="bg-mesh" />
         <header className="topbar">
-          <Link to="/" className="brand"><span className="brand-mark"><Radar size={18} /></span>Goal<b>Vision</b></Link>
+          <Link to="/" className="brand"><span className="brand-mark"><Radar size={18} /></span><span className="brand-name">Goal<b>Vision</b></span></Link>
           <nav className="top-nav"><Link to="/">Partidos</Link><Link to="/regional">Regional</Link><Link to="/favoritos">Favoritos</Link></nav>
           <div className="top-search"><UnifiedSearch /></div>
           <div className="top-right">

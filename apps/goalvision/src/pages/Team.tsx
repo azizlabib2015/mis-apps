@@ -7,6 +7,7 @@ import { Avatar, Card, Crest, Empty, FormPills, Skeleton, StatusBadge, fmtDate }
 import FavStar from '../components/FavStar';
 import { BarChart, SplitBar } from '../components/Charts';
 import type { Fixture } from '../api';
+import { CardIcon, GoalIcon } from '../components/Icons';
 
 export function FixtureRow({ f, teamId }: { f: Fixture; teamId?: number }) {
   const res = f.status.finished && teamId != null ? (() => { const home = f.home.id === teamId; const gf = home ? f.goals.home! : f.goals.away!, ga = home ? f.goals.away! : f.goals.home!; return gf > ga ? 'w' : gf < ga ? 'l' : 'd'; })() : '';
@@ -36,7 +37,7 @@ export default function Team() {
     const fx = (t?.fixtures || []).slice().sort((a, b) => a.timestamp - b.timestamp);
     return { past: fx.filter((f) => f.status.finished).reverse(), next: fx.filter((f) => !f.status.finished && f.timestamp > now - 3 * 3600) };
   }, [t]);
-  if (err) return <div className="page"><Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link><Empty>⚠️ No se pudo cargar el equipo ({err}).</Empty></div>;
+  if (err) return <div className="page"><Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link><Empty>No se pudo cargar el equipo ({err}).</Empty></div>;
   if (!t) return <div className="page"><Skeleton h={160} /><Skeleton h={320} /></div>;
   const form = past.slice(0, 5).reverse().map((f) => { const home = f.home.id === tid; const gf = home ? f.goals.home! : f.goals.away!, ga = home ? f.goals.away! : f.goals.home!; return gf > ga ? 'W' : gf < ga ? 'L' : 'D'; }).join('');
   const favId = t.source === 'lp' ? `lp_${tid}` : t.id;
@@ -84,7 +85,7 @@ export default function Team() {
         {t.squad.length === 0 ? <Empty>Plantilla no disponible.</Empty> : (
           <div className="table-wrap">
             <table className="pl-table">
-              <thead><tr><th>Jugador</th><th>Posición</th><th>Edad</th>{t.source === 'lp' && <><th>PJ</th><th>PT</th><th>Min</th><th>⚽</th><th>🟨</th><th>🟥</th></>}</tr></thead>
+              <thead><tr><th>Jugador</th><th>Posición</th><th>Edad</th>{t.source === 'lp' && <><th>PJ</th><th>PT</th><th>Min</th><th title="Goles"><GoalIcon /></th><th title="Amarillas"><CardIcon /></th><th title="Rojas"><CardIcon red /></th></>}</tr></thead>
               <tbody>{t.squad.map((p) => (
                 <tr key={p.id}>
                   <td><Link to={playerLink(p.id)} className="pcell"><Avatar name={p.name} photo={p.photo} size={30} /><div><b>{p.number != null && <span className="muted">{p.number} · </span>}{p.name}</b>{p.fullName && <small>{p.fullName}</small>}</div></Link></td>
