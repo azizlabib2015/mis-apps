@@ -16,6 +16,7 @@ import { Flag } from '../components/Icons';
 /** Combinadas: filtros de día, horas, ligas y equipo + asistente de texto que arma la combinada con los datos de la app. */
 type P = { p1: number; pX: number; p2: number; legs: Leg[] };
 const probs = new Map<string, P | null>(); // caché de la sesión
+const failedOnce = new Set<string>(); const retried = new Set<string>();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
@@ -103,12 +104,27 @@ function PicksInner() {
       while (alive && queue.length) {
         const f = queue.shift()!; const k = String(f.id);
         if (probs.has(k)) continue;
-        try { const a = await api.analysis(f.id); const mk = buildMarkets(a); probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2, legs: legsFor(f, a, mk) }); }
-        catch { probs.set(k, null); }
+        // hasta 3 intentos: las fuentes a veces fallan si se piden muchos partidos a la vez
+        let ok = false;
+        for (let attempt = 0; attempt < 3 && alive && !ok; attempt++) {
+          try {
+            if (attempt) await new Promise((r) => setTimeout(r, attempt * 1500));
+            const a = await api.analysis(f.id); const mk = buildMarkets(a);
+            let legs: Leg[] = [];
+            try { legs = legsFor(f, a, mk); } catch (e) { console.warn('legsFor', f.id, e); }
+            probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2, legs }); failedOnce.delete(k); ok = true;
+          } catch (e) { console.warn('analysis', f.id, attempt, e); }
+        }
+        if (!ok && alive) { probs.set(k, null); failedOnce.add(k); }
         if (alive) bump((x) => x + 1);
       }
     };
-    void Promise.all([worker(), worker(), worker(), worker()]);
+    void Promise.all([worker(), worker(), worker()]).then(() => {
+      // segunda vuelta automática para los que fallaron (una vez)
+      if (!alive) return;
+      const again = candidates.filter((f) => probs.get(String(f.id)) === null && !retried.has(String(f.id)));
+      if (again.length) setTimeout(() => { if (!alive) return; again.forEach((f) => { retried.add(String(f.id)); probs.delete(String(f.id)); }); bump((x) => x + 1); }, 4000);
+    });
     return () => { alive = false; };
   }, [todoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -264,7 +280,8 @@ function PicksInner() {
       </section>}
 
       <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues} collapsed={!showFilters} onResult={setResult}
-        scoped={candidates} legs={legs} done={done} noData={candidates.filter((f) => probs.has(String(f.id)) && !(probs.get(String(f.id))?.legs.length))} />
+        scoped={candidates} legs={legs} done={done} noData={candidates.filter((f) => probs.has(String(f.id)) && !(probs.get(String(f.id))?.legs.length))}
+        onRetry={() => { candidates.forEach((f) => { const k = String(f.id); if (!probs.get(k)?.legs.length) { probs.delete(k); retried.delete(k); } }); bump((x) => x + 1); }} />
       <p className="muted pk-note">Las probabilidades salen del modelo estadístico de la app. Son orientativas, no una garantía.</p>
     </div>
   );

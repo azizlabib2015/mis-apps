@@ -66,7 +66,7 @@ export async function authApi(request, env, path) {
   if (path === 'me' && request.method === 'PUT') {
     const b = await request.json().catch(() => ({}));
     const sets = [], vals = [];
-    if (b.data && typeof b.data === 'object') { let prev = {}; try { prev = u.data ? JSON.parse(u.data) || {} : {}; } catch { prev = {}; } const d = JSON.stringify({ ...prev, ...b.data }); // fusiona: una versión vieja de la app no borra datos nuevos if (d.length > MAX_DATA) return json({ error: 'Demasiados datos' }, 413); sets.push('data = ?'); vals.push(d); }
+    if (b.data && typeof b.data === 'object') { let prev = {}; try { prev = u.data ? JSON.parse(u.data) || {} : {}; } catch { prev = {}; } const d = JSON.stringify({ ...prev, ...b.data }); /* fusiona: una versión vieja de la app no borra datos nuevos */ if (d.length > MAX_DATA) return json({ error: 'Demasiados datos' }, 413); sets.push('data = ?'); vals.push(d); }
     if (typeof b.avatar === 'string') { sets.push('avatar = ?'); vals.push(b.avatar.slice(0, 16)); }
     if (b.pin != null) { if (!validPin(b.pin)) return json({ error: 'El PIN debe tener entre 4 y 8 números.' }, 400); const salt = rand(16); sets.push('pin_hash = ?', 'salt = ?'); vals.push(await hashPin(b.pin, salt), salt); }
     if (sets.length) await db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, u.id).run();

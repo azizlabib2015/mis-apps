@@ -14,11 +14,11 @@ type Props = {
   sp: URLSearchParams; set: (k: string, v: string | null) => void; setMany: (o: Record<string, string | null>) => void;
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
   leagues: { id: number; name: string; country: string; n: number }[];
-  noData?: Fixture[]; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
+  noData?: Fixture[]; onRetry?: () => void; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [] }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry }: Props) {
   const players = (sp.get('jug') || '').split('|').filter(Boolean);
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean);
   const [pq, setPq] = useState('');
@@ -163,7 +163,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
           </header>
 
           {combo.length === 0 ? (
-            pending > 0 ? <Skeleton h={140} /> : <Empty>No encuentro selecciones de esos mercados al nivel «{LEVELS.find((l) => l.id === level)!.label}». Añade mercados, baja el nivel o amplía la franja.</Empty>
+            pending > 0 ? <Skeleton h={140} /> : noData.length && onRetry ? <div className="cb-nodata"><span>No he podido cargar los datos de {noData.length === 1 ? 'este partido' : 'estos partidos'}.</span><button className="chip on" onClick={onRetry}><RefreshCw size={14} />Reintentar</button></div> : <Empty>No encuentro selecciones de esos mercados al nivel «{LEVELS.find((l) => l.id === level)!.label}». Añade mercados, baja el nivel o amplía la franja.</Empty>
           ) : (<>
             <div className="cb-groups">
               {[...new Set(combo.map((l) => l.fixtureId))].sort((a, b) => (byId.get(a)?.date || '').localeCompare(byId.get(b)?.date || '')).map((fid) => {
@@ -192,7 +192,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
                 );
               })}
             </div>
-            {noData.length > 0 && <p className="cb-nodata">Sin datos suficientes para: {noData.map((f) => `${f.home.name} - ${f.away.name}`).join(', ')}. No entran en la combinada.</p>}
+            {noData.length > 0 && pending === 0 && <div className="cb-nodata"><span>No he podido cargar: {noData.map((f) => `${f.home.name} - ${f.away.name}`).join(', ')}.</span>{onRetry && <button className="chip on" onClick={onRetry}><RefreshCw size={14} />Reintentar</button>}</div>}
           </>)}
           {short && combo.length > 0 && (
             <div className="cb-short">

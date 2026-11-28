@@ -1069,3 +1069,5 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .cb-leg.weak .cb-leg-p b { color: var(--amber); }
 .cb-nodata { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,159,67,.08); color: #ffc58a; font-size: 13px; }
 .cb-mchip { background: rgba(92,200,255,.12); border-color: rgba(92,200,255,.45); max-width: 100%; }
+.cb-nodata { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cb-nodata .chip { min-height: 36px; cursor: pointer; }

@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "build": "tsc -b && vite build",
+    "build": "node --check worker/index.js && node --check worker/auth.js && tsc -b && vite build",
     "dev": "vite build && wrangler dev --port 8787 --inspector-port 9229 --persist-to ../../.wrangler/state",
     "deploy": "vite build && wrangler deploy"
   },
