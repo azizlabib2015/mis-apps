@@ -5,6 +5,8 @@ import * as espn from './data/espn.js';
 // @ts-expect-error módulo JS
 import * as fotmob from './data/fotmob.js';
 // @ts-expect-error módulo JS
+import * as lp from './data/lapreferente.js';
+// @ts-expect-error módulo JS
 import { LEAGUES, LEAGUE_ORDER } from './data/leagues.js';
 
 const isFm = (id: string | number) => String(id).startsWith('fm_');
@@ -21,3 +23,6 @@ export const staticApi = {
   analysis: async (id: string | number) => { const { _players, ...a } = await (isFm(id) ? fotmob.analysis(id) : espn.analysis(id)); void _players; return a; },
   player: (id: number, season?: number, fixture?: string | number, fmId?: number) => (fmId ? fotmob.player(fmId) : fixture != null && isFm(fixture) ? fotmob.player(id) : espn.player(id, season, fixture)),
 };
+
+// Acceso para depurar desde la consola del navegador
+(globalThis as unknown as { __gv: unknown }).__gv = { lp, fotmob, espn };

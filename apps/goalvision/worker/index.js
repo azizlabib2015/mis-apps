@@ -3,11 +3,12 @@
 // Plan gratis = 10 ms de CPU: aquí nunca se parsea JSON grande, solo se reenvían bytes y se hacen consultas pequeñas a D1.
 import { appEnabled, trackEvent, ensureSchema } from '../../../packages/db/index.js';
 
-const UPSTREAM = { espn: 'https://site.api.espn.com', fd: 'https://www.football-data.co.uk', fm: 'https://www.fotmob.com/api/data' };
+const UPSTREAM = { espn: 'https://site.api.espn.com', fd: 'https://www.football-data.co.uk', fm: 'https://www.fotmob.com/api/data', lp: 'https://www.lapreferente.com' };
 const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
 function ttlFor(kind, path) {
   if (kind === 'fd') return path.includes('fixtures') ? 1800 : 3 * 3600;
+  if (kind === 'lp') return path.startsWith('json/') ? 86400 : /^E|^J/.test(path) ? 3600 : 900;
   if (kind === 'fm') {
     if (path.startsWith('search')) return 86400;
     if (path.startsWith('matches')) return 60;
@@ -34,8 +35,8 @@ async function proxy(request, ctx, kind, rest) {
   const key = new Request(`https://cache.goalvision/${kind}/${rest}${search}#${ttl}`);
   let res = await cache.match(key);
   if (res) return res;
-  const headers = kind === 'fm'
-    ? { 'User-Agent': BROWSER_UA, Accept: 'application/json', Referer: 'https://www.fotmob.com/', 'Accept-Language': 'es-ES,es;q=0.9' }
+  const headers = kind === 'fm' || kind === 'lp'
+    ? { 'User-Agent': BROWSER_UA, Accept: kind === 'lp' ? 'text/html,application/json,*/*' : 'application/json', Referer: kind === 'lp' ? 'https://www.lapreferente.com/' : 'https://www.fotmob.com/', 'Accept-Language': 'es-ES,es;q=0.9' }
     : { 'User-Agent': 'Mozilla/5.0 (GoalVision)', Accept: kind === 'fd' ? 'text/csv,*/*' : 'application/json' };
   const up = await fetch(target, { headers, cf: { cacheTtl: ttl, cacheEverything: true } });
   res = new Response(up.body, up);
@@ -94,7 +95,7 @@ const MAINTENANCE = `<!doctype html><html lang="es"><meta name="viewport" conten
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const m = url.pathname.match(/^\/api\/(espn|fd|fm)\/(.+)$/);
+    const m = url.pathname.match(/^\/api\/(espn|fd|fm|lp)\/(.+)$/);
     if (m && request.method === 'GET') return proxy(request, ctx, m[1], m[2]);
     const r = url.pathname.match(/^\/api\/ref\/(stats|league|missing|add)$/);
     if (r) return refApi(request, env, r[1]).catch((e) => json({ error: e.message }, 500));
