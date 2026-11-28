@@ -23,8 +23,16 @@ header p{margin:0;color:var(--mute);font-size:15px}
 main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:28px;padding:22px max(4vw,16px) 40px;max-width:1280px;margin:auto}
 .stage{position:sticky;top:14px;align-self:start}
 .frame{background:repeating-linear-gradient(135deg,#0a1c40 0 14px,#081733 14px 28px);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;place-items:center}
-canvas{display:block;max-width:100%;max-height:74vh;border-radius:6px;box-shadow:0 18px 50px #0009;cursor:grab;touch-action:none}
+canvas{display:block;width:min(100%,calc(72vh * var(--ar,.8)));height:auto;border-radius:6px;box-shadow:0 18px 50px #0009;cursor:grab;touch-action:none}
 canvas:active{cursor:grabbing}
+.actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:12px}
+.actions button{min-height:54px;font-size:19px}
+#surprise{background:linear-gradient(135deg,#1565e0,#0b3a8c);border-color:#5d97ff}
+.link{background:none;border:0;min-height:32px;padding:0 4px;color:var(--gold);font:600 13px Barlow,sans-serif;text-decoration:underline}
+.more{border:1px solid var(--line);border-radius:12px;padding:6px 14px 14px;background:#081a3d}
+.more summary{font:800 16px "Barlow Condensed",sans-serif;color:var(--ink);min-height:44px;display:flex;align-items:center}
+.more fieldset{margin-top:12px}
+.hstat{margin:0;font-size:13px;color:var(--mute);flex-basis:100%}
 .hint{color:var(--mute);font-size:13px;margin:8px 2px 0}
 .bar{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
 .ctrl{display:grid;gap:16px}
@@ -71,7 +79,7 @@ summary{cursor:pointer;color:var(--mute);font-size:14px;min-height:32px}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:min(520px,92vw);padding:18px}
 dialog::backdrop{background:#000b}
 dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.stage{position:static}canvas{max-height:64vh}}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.stage{position:static}canvas{width:min(100%,calc(62vh * var(--ar,.8)))}.actions{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:10px 0;margin:0}}
 @media(max-width:420px){.grid,.live{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
@@ -79,40 +87,32 @@ dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
 <header>
   <h1>Póster Studio <b>Azulino</b></h1>
   <p>Pósters de partido de Rubén Cabeza · Xerez Deportivo FC</p>
+  <p class="status hstat"><span class="dot" id="dot"></span><span id="stat">Cargando datos…</span></p>
 </header>
 <main>
   <section class="stage">
     <div class="frame"><canvas id="cv" aria-label="Vista previa del póster"></canvas></div>
-    <p class="hint">Arrastra la foto para encuadrarla · rueda o barra de zoom para acercar.</p>
-    <div class="bar">
-      <button class="primary" id="dl">Descargar PNG</button>
-      <button id="reset">Restablecer encuadre</button>
+    <div class="actions">
+      <button id="surprise">Sorpréndeme</button>
+      <button class="primary" id="dl">Guardar imagen</button>
     </div>
+    <p class="hint">Arrastra la foto para encuadrarla. <button class="link" id="reset">Restablecer encuadre</button></p>
   </section>
 
   <section class="ctrl">
     <fieldset>
-      <legend>Datos en vivo</legend>
-      <p class="status"><span class="dot" id="dot"></span><span id="stat">Cargando datos…</span></p>
-      <div class="live" id="live"></div>
-      <div class="bar"><button id="refresh">Actualizar datos</button><button id="crestDl">Descargar escudo del Xerez</button></div>
-      <p class="note" id="crestMsg" style="margin-top:6px"></p>
-      <details>
-        <summary>Jugador y escudo</summary>
-        <div class="grid" style="margin-top:10px">
-          <label class="full" id="squadWrap" hidden>Jugador de la plantilla <select id="squad"></select></label>
-          <label class="full">Escudo propio (solo si no carga el oficial) <input type="file" id="crestFile" accept="image/*"></label>
-        </div>
-      </details>
+      <legend>1 · Tu foto</legend>
+      <div class="drop" id="drop">Arrastra aquí la foto o elígela
+        <input type="file" id="photo" accept="image/*" aria-label="Subir foto" style="margin-top:8px">
+      </div>
+      <p class="note" style="margin-top:8px" id="cutInfo">Con el jugador recortado (PNG sin fondo) el póster queda mucho más potente: el texto gigante va detrás de él. En iPhone: mantén pulsado el jugador en la foto → Copiar / Compartir → Guardar imagen.</p>
+      <div class="grid" style="margin-top:10px">
+        <label class="full">Zoom <input type="range" id="zoom" min="0.5" max="3" step="0.01" value="1"></label>
+      </div>
     </fieldset>
 
     <fieldset>
-      <legend>Elige rival · próximos 5 partidos</legend>
-      <div class="rivals" id="rivals"></div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Tipo de póster</legend>
+      <legend>2 · Tipo de póster</legend>
       <div class="seg" id="tpl">
         <button data-v="match">Día de partido</button>
         <button data-v="result">Resultado</button>
@@ -125,23 +125,13 @@ dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
       </div>
     </fieldset>
 
-    <fieldset>
-      <legend>Foto</legend>
-      <div class="drop" id="drop">Arrastra aquí la foto o elígela
-        <input type="file" id="photo" accept="image/*" aria-label="Subir foto" style="margin-top:8px">
-      </div>
-      <p class="note" style="margin-top:8px" id="cutInfo">Con el jugador recortado (PNG sin fondo) el póster queda mucho más potente: el texto gigante va detrás de él. En iPhone: mantén pulsado el jugador en la foto → Copiar / Compartir → Guardar imagen.</p>
-      <div class="grid" style="margin-top:10px">
-        <button class="full" id="cutBtn">Recortar jugador con IA</button>
-        <label>Zoom <input type="range" id="zoom" min="0.5" max="3" step="0.01" value="1"></label>
-        <label>Efecto
-          <select id="fx"><option value="duo">Duotono azulino</option><option value="color">Color original</option><option value="bw">Blanco y negro</option></select>
-        </label>
-      </div>
+    <fieldset data-t="match callup">
+      <legend>3 · Rival · próximos 5 partidos</legend>
+      <div class="rivals" id="rivals"></div>
     </fieldset>
 
     <fieldset>
-      <legend>Estilo</legend>
+      <legend>4 · Estilo</legend>
       <div class="seg styles" id="style">
         <button data-v="pro"><span class="sw" style="background:radial-gradient(circle at 50% 40%,#1565e0,#061a42 70%)"></span>Matchday pro</button>
         <button data-v="estadio"><span class="sw" style="background:linear-gradient(#01040c 20%,#0b56c9 45%,#0c3d33 70%)"></span>Estadio de noche</button>
@@ -151,7 +141,6 @@ dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
         <button data-v="minimal"><span class="sw" style="background:radial-gradient(circle at 70% 50%,#0b56c9 30%,#f3f6fc 32%)"></span>Minimal</button>
         <button data-v="neon"><span class="sw" style="background:linear-gradient(#02040b 55%,#1565e0 56%,#02040b 60%);box-shadow:inset 0 0 12px #1565e0"></span>Neón</button>
       </div>
-      <p class="note" style="margin:12px 0 8px">Colores de la equipación</p>
       <div class="pals" id="pal">
         <button data-v="primera" aria-label="1ª equipación" title="1ª equipación · azul royal y blanco" style="background:linear-gradient(135deg,#1f4fd1 62%,#fff 62%)"></button>
         <button data-v="segunda" aria-label="2ª equipación" title="2ª equipación · granate, oro y crema" style="background:linear-gradient(135deg,#7a1c2c 55%,#d9ad55 55% 80%,#f3e6c4 80%)"></button>
@@ -167,23 +156,24 @@ dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
       <label style="display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px"><input type="checkbox" id="amb" style="width:22px;min-height:22px;accent-color:#f2c14e"> Bengalas, humo y confeti</label>
     </fieldset>
 
-    <fieldset>
-      <legend>Formato y resolución</legend>
+    <details class="more">
+      <summary>Más opciones · formato, textos y datos</summary>
+      <fieldset>
+        <legend>Formato y calidad</legend>
       <div class="seg" id="fmt">
         <button data-v="post">Post 4:5</button>
         <button data-v="story">Historia 9:16</button>
         <button data-v="square">Cuadrado 1:1</button>
         <button data-v="wide">Horizontal 16:9</button>
       </div>
-      <div class="grid" style="margin-top:10px">
-        <label>Calidad al descargar
-          <select id="q"><option value="1">HD (1080 px)</option><option value="2">2K (2160 px)</option><option value="3">4K (3240 px)</option></select>
-        </label>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Textos</legend>
+        <div class="grid" style="margin-top:10px">
+          <label>Calidad <select id="q"><option value="1">HD (1080 px)</option><option value="2">2K (2160 px)</option></select></label>
+          <label>Efecto de la foto <select id="fx"><option value="duo">Duotono azulino</option><option value="color">Color original</option><option value="bw">Blanco y negro</option></select></label>
+          <button class="full" id="cutBtn">Recortar jugador con IA</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Textos</legend>
       <div class="bar" style="margin:0 0 10px;align-items:center"><p class="note" style="flex:1">Se rellenan solos con los datos reales; puedes retocarlos.</p><button id="resetData">Restablecer datos</button></div>
       <div class="grid">
         <label>Nombre <input id="name"></label>
@@ -207,14 +197,28 @@ dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
         <label data-t="goal">Minuto <input id="gMin" inputmode="numeric"></label>
         <label class="full">Competición <input id="comp"></label>
       </div>
-    </fieldset>
+      </fieldset>
+      <fieldset>
+        <legend>Datos</legend>
+      <div class="live" id="live"></div>
+      <div class="bar"><button id="refresh">Actualizar datos</button><button id="crestDl">Descargar escudo del Xerez</button></div>
+      <p class="note" id="crestMsg" style="margin-top:6px"></p>
+      <details>
+        <summary>Jugador y escudo</summary>
+        <div class="grid" style="margin-top:10px">
+          <label class="full" id="squadWrap" hidden>Jugador de la plantilla <select id="squad"></select></label>
+          <label class="full">Escudo propio (solo si no carga el oficial) <input type="file" id="crestFile" accept="image/*"></label>
+        </div>
+      </details>
+      </fieldset>
+    </details>
   </section>
 </main>
 
 <dialog id="dlg">
   <strong>Tu póster está listo</strong>
   <img id="outImg" alt="Póster generado">
-  <p class="note">Si no se ha descargado solo, mantén pulsada la imagen (o clic derecho) y elige «Guardar imagen».</p>
+  <p class="note">Si no se ha guardado sola: en el móvil mantén pulsada la imagen y elige «Guardar en Fotos»; en el ordenador, clic derecho → «Guardar imagen».</p>
   <div class="bar"><a class="btn primary" id="outLink" download="poster.png" style="display:grid;place-items:center;text-decoration:none">Guardar</a><button id="close">Cerrar</button></div>
 </dialog>
 
@@ -260,13 +264,15 @@ const DEF={style:'pro',amb:true,tpl:'match',fmt:'post',pal:'primera',k1:'#ffffff
 const FIELDS=['name','num','handle','rival','comp','home','date','time','venue','lastOpp','lastHome','gf','ga','scorers','statKey','statN','statL','statS','gTitle','gMin','fx','q','k1','k2'];
 let S={...DEF};
 try{Object.assign(S,JSON.parse(localStorage.getItem('posterXerez5')||'{}'))}catch(e){}
+if(+S.q>2)S.q='2';
 const save=()=>{try{localStorage.setItem('posterXerez5',JSON.stringify(S))}catch(e){}};
 let img=null,cut=false,zoom=1,ox=0,oy=0;
 
 // ---------- controles ----------
+const SYNC={};
 function seg(id,key){
   const box=$(id);
-  const sync=()=>box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S[key]));
+  const sync=()=>box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S[key]));SYNC[key]=sync;
   box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[key]=b.dataset.v;sync();ui();draw();save()});
   sync();
 }
@@ -386,8 +392,8 @@ async function loadData(){
       form:past.slice(0,5).reverse().map(f=>f.gf>f.ga?'W':f.gf<f.ga?'L':'D'),
       player:{name:pl?shortName(pl):'Rubén Cabeza',goals:pl?.goals??null,shirt:pl?.num||'',position:'Mediapunta',season:'2026/2027'}};
     LIVE=true;if((S.pick||0)>=up.length)S.pick=0;save();
-    setStatus(true,'Conectado · datos de futbolme.com actualizados a las '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}));
-  }catch(e){D=SNAP;LIVE=false;setStatus(false,`Sin conexión con futbolme (${e.message}): muestro los datos reales guardados del ${SNAP_DATE}.`)}
+    setStatus(true,'Datos en directo de futbolme.com · '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}));
+  }catch(e){D=SNAP;LIVE=false;setStatus(false,`Sin conexión: datos reales guardados del ${SNAP_DATE}`);console.warn('futbolme',e)}
   fill();renderLive();draw();
 }
 function setStatus(ok,t){$('dot').classList.toggle('ok',ok);$('stat').textContent=t}
@@ -456,7 +462,14 @@ function hexA(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&
 function rng(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function rr(x,y,ww,hh,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,ww,hh,r):ctx.rect(x,y,ww,hh)}
 
-function draw(target=cv,scale=1){
+// La vista previa se dibuja a la resolución de la pantalla (más rápido en el móvil) y como mucho una vez por fotograma;
+// la imagen que se guarda se dibuja aparte a tamaño completo.
+let drawQueued=false;
+function previewScale(){const [w0,h0]=FMT[S.fmt],ar=w0/h0,frame=cv.parentElement.clientWidth-28||540,disp=Math.min(frame,innerHeight*.72*ar);
+  return Math.min(1,Math.max(.3,disp*Math.min(devicePixelRatio||1,1.5)/w0))}
+function draw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;const [w0,h0]=FMT[S.fmt];cv.style.setProperty('--ar',w0/h0);render(cv,previewScale())})}
+addEventListener('resize',draw);
+function render(target=cv,scale=1){
   ctx=target.getContext('2d');
   [W,H]=FMT[S.fmt].map(v=>v*scale);u=Math.min(W,H*.85)/1080;m=70*u;w=Math.min(W-2*m,H*.95);BOT=H-m-80*u;
   const P=palette();T={...P,ink:'#ffffff',glow:false,light:false};
@@ -495,7 +508,7 @@ function bigWord(cy){ // palabra gigante repetida detrás del jugador
   ctx.restore();sp(0);
 }
 function brush(y,col,ang=-.08){ // trazo de pincel áspero
-  const r=rng(9);ctx.save();ctx.translate(W/2,y);ctx.rotate(ang);ctx.fillStyle=col;ctx.beginPath();
+  const r=rng(9+(S.seed||0));ctx.save();ctx.translate(W/2,y);ctx.rotate(ang);ctx.fillStyle=col;ctx.beginPath();
   const L=W*.62,h=120*u;ctx.moveTo(-L,-h/2);
   for(let x=-L;x<=L;x+=18*u)ctx.lineTo(x,-h/2+(r()-.5)*22*u);
   for(let x=L;x>=-L;x-=18*u)ctx.lineTo(x,h/2+(r()-.5)*22*u);ctx.closePath();ctx.fill();
@@ -611,7 +624,7 @@ function lights(ly,k){ctx.save();ctx.globalCompositeOperation='lighter';
     g=ctx.createRadialGradient(lx,ly,0,lx,ly,260*u);g.addColorStop(0,`rgba(255,255,255,${.9*k})`);g.addColorStop(.15,`rgba(180,210,255,${.45*k})`);g.addColorStop(1,'rgba(40,90,200,0)');ctx.fillStyle=g;ctx.fillRect(lx-260*u,ly-260*u,520*u,520*u);
     ctx.fillStyle='#fff';for(let a=0;a<5;a++)for(let b=0;b<3;b++){ctx.beginPath();ctx.arc(lx-48*u+a*24*u,ly-20*u+b*20*u,7*u,0,7);ctx.fill()}
     ctx.fillStyle=`rgba(170,205,255,${.35*k})`;ctx.fillRect(lx-300*u,ly-2*u,600*u,4*u)});ctx.restore()}
-function ambience(sy){const r=rng(5);ctx.save();
+function ambience(sy){const r=rng(5+(S.seed||0));ctx.save();
   for(let i=0;i<7;i++){const x=r()*W,y=sy+(r()-.5)*160*u,rad=(180+r()*220)*u,g=ctx.createRadialGradient(x,y,0,x,y,rad);g.addColorStop(0,hexA(i%3?T.tint:'#ffffff',.26));g.addColorStop(1,hexA(T.tint,0));ctx.fillStyle=g;ctx.fillRect(x-rad,y-rad,rad*2,rad*2)}
   ctx.globalCompositeOperation='lighter';
   [[.1,'#4d8dff'],[.9,'#4d8dff']].forEach(([fx,c])=>{const x=W*fx,g=ctx.createRadialGradient(x,sy,0,x,sy,130*u);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.12,hexA(c,.7));g.addColorStop(1,hexA(c,0));ctx.fillStyle=g;ctx.fillRect(x-130*u,sy-130*u,260*u,260*u);
@@ -714,15 +727,30 @@ function cCallup(){const [A,B]=pair(S.rival,S.oppId,S.home==='1');
 function wrap(t,size){font(size,'a');const out=[];let line='';for(const wd of t.split(/\s+/)){const tt=line?line+' '+wd:wd;if(ctx.measureText(tt).width>w&&line){out.push(line);line=wd}else line=tt}if(line)out.push(line);return out.slice(0,3)}
 
 // ---------- exportar ----------
-$('dl').addEventListener('click',()=>{
-  const c=document.createElement('canvas');let url;
-  try{draw(c,+S.q||1);url=c.toDataURL('image/png')}catch(e){url=null}
-  draw();
-  if(!url){$('stat').textContent='No se pudo exportar (algún escudo bloqueó la imagen).';return}
-  const fn=`poster-${S.tpl}-${S.style}-${(S.rival||'xerez').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-')}.png`;
-  try{const a=document.createElement('a');a.href=url;a.download=fn;document.body.appendChild(a);a.click();a.remove()}catch(e){}
-  $('outImg').src=url;$('outLink').href=url;$('outLink').download=fn;try{$('dlg').showModal()}catch(e){$('dlg').setAttribute('open','')}
-  try{fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'download',label:S.tpl+'/'+S.style+'/'+S.fmt})}).catch(()=>{})}catch(e){}
+const pickR=a=>a[Math.floor(Math.random()*a.length)];
+$('surprise').addEventListener('click',()=>{
+  S.style=pickR(['pro','estadio','foto','diagonal','cromo','minimal','neon'].filter(x=>x!==S.style));
+  S.pal=pickR(['primera','segunda','noche','oro','primera']);S.amb=Math.random()<.75;S.fx=pickR(['duo','duo','color','bw']);S.seed=(Math.random()*1e6)|0;
+  Object.values(SYNC).forEach(f=>f());$('amb').checked=S.amb;$('fx').value=S.fx;ui();draw();save();
+});
+$('dl').addEventListener('click',async()=>{
+  const b=$('dl'),label=b.textContent;b.disabled=true;b.textContent='Preparando…';
+  try{
+    const [w0,h0]=FMT[S.fmt],q=Math.min(+S.q||1,Math.sqrt(16e6/(w0*h0))); // límite de tamaño de lienzo en iPhone
+    const c=document.createElement('canvas');render(c,q);
+    const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+    if(!blob)throw new Error('sin imagen');
+    const fn=`poster-${S.tpl}-${(S.rival||'xerez').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-')}.png`;
+    const file=new File([blob],fn,{type:'image/png'});
+    try{fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'download',label:S.tpl+'/'+S.style+'/'+S.fmt})}).catch(()=>{})}catch(e){}
+    if(/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}
+    }
+    const url=URL.createObjectURL(blob);
+    try{const a=document.createElement('a');a.href=url;a.download=fn;document.body.appendChild(a);a.click();a.remove()}catch(e){}
+    $('outImg').src=url;$('outLink').href=url;$('outLink').download=fn;try{$('dlg').showModal()}catch(e){$('dlg').setAttribute('open','')}
+  }catch(e){$('stat').textContent='No se pudo guardar la imagen: '+e.message}
+  finally{b.disabled=false;b.textContent=label;draw()}
 });
 $('close').addEventListener('click',()=>$('dlg').close());
 

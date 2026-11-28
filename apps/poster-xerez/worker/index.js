@@ -54,6 +54,10 @@ export default {
     if (isPage && env.DB && !(await appEnabled(env.DB, 'poster-xerez').catch(() => true))) {
       return new Response(MAINTENANCE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     }
-    return env.ASSETS.fetch(request);
+    const res = await env.ASSETS.fetch(request);
+    if (!isPage) return res;
+    const out = new Response(res.body, res); // la página siempre se revalida, para que los cambios lleguen al momento
+    out.headers.set('Cache-Control', 'no-cache');
+    return out;
   },
 };
