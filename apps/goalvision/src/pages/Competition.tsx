@@ -27,13 +27,13 @@ export default function Competition() {
     jornadaFixtures(compId, n).then((x) => alive && setFx(x)).catch(() => alive && setFx([]));
     return () => { alive = false; };
   }, [compId, n]);
-  if (err) return <div className="page"><Link to="/regional" className="back"><ArrowLeft size={16} />Fútbol regional</Link><Empty>No se pudo cargar la competición ({err}).</Empty></div>;
+  if (err) return <div className="page"><Link to="/ligas" className="back"><ArrowLeft size={16} />Ligas</Link><Empty>No se pudo cargar la competición ({err}).</Empty></div>;
   if (!C) return <div className="page"><Skeleton h={120} /><Skeleton h={400} /></div>;
   const j = C.jornadas.find((x) => x.n === n);
   const idx = C.jornadas.findIndex((x) => x.n === n);
   return (
     <div className="page comp-page">
-      <Link to="/regional" className="back"><ArrowLeft size={16} />Fútbol regional</Link>
+      <Link to="/ligas" className="back"><ArrowLeft size={16} />Ligas</Link>
       <section className="card comp-hero">
         <div><h1>{C.name}</h1><small className="muted">Temporada actual · {C.standings.length} equipos · datos de La Preferente</small></div>
         <FavStar on={favs.hasLeague(C.id)} onClick={() => favs.toggleLeague(C.id, { id: C.id, name: C.name, country: 'Spain' })} label="Ver en Partidos" />
@@ -54,12 +54,12 @@ export default function Competition() {
         <Card title="Clasificación" icon={<ListOrdered size={16} />}>
           {C.standings.length === 0 ? <Empty>Sin clasificación.</Empty> : (
             <div className="table-wrap">
-              <table className="pl-table">
-                <thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>GF</th><th>GC</th><th>Pts</th><th>Racha</th></tr></thead>
+              <table className="pl-table st-table">
+                <thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th className="m-hide">GF</th><th className="m-hide">GC</th><th title="Diferencia de goles">DG</th><th>Pts</th><th className="m-hide">Racha</th></tr></thead>
                 <tbody>{C.standings.map((r) => (
                   <tr key={r.team.id} title={r.description || ''}><td>{r.rank}</td>
                     <td><Link to={`/equipo/lp_${r.team.id}_${compId}`} className="ev-opp"><Crest team={r.team} size={18} />{r.team.name}</Link></td>
-                    <td>{r.played}</td><td>{r.gf}</td><td>{r.ga}</td><td><b>{r.points}</b></td><td>{r.form && <FormPills form={r.form} />}</td></tr>
+                    <td>{r.played}</td><td className="m-hide">{r.gf}</td><td className="m-hide">{r.ga}</td><td className="muted">{r.gf - r.ga > 0 ? '+' : ''}{r.gf - r.ga}</td><td><b>{r.points}</b></td><td className="m-hide">{r.form && <FormPills form={r.form} />}</td></tr>
                 ))}</tbody>
               </table>
             </div>

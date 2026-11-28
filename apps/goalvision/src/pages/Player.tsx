@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Briefcase, Check, History, X } from 'lucide-react';
@@ -111,16 +112,14 @@ function FmBody({ p }: { p: FmFull }) {
       </div>
       {p.career.length > 0 && (
         <Card title={<>Carrera profesional <small className="muted">· {fmtN(totals.apps)} partidos · {totals.goals} goles · {totals.assists} asistencias</small></>} icon={<History size={16} />}>
-          <div className="table-wrap">
-            <table className="pl-table">
-              <thead><tr><th>Temporada</th><th>Equipo</th><th>Competiciones</th><th>PJ</th><th title="Goles"><GoalIcon /></th><th title="Asistencias"><AssistIcon /></th><th>Nota</th></tr></thead>
-              <tbody>{p.career.map((c, i) => (
-                <tr key={i}><td>{c.season}</td><td><span className="ev-opp"><Crest team={{ name: c.team, logo: c.teamLogo }} size={18} /><Link to={`/equipo/fm_${c.teamId}`}>{c.team}</Link></span></td>
-                  <td className="muted pl-comps">{c.comps.map((x) => `${x.league} (${x.apps}/${x.goals})`).join(' · ')}</td><td>{c.apps}</td><td>{c.goals}</td><td>{c.assists}</td>
-                  <td>{c.rating != null ? <span className={`rating ${c.rating >= 7.3 ? 'hi' : c.rating < 6.5 ? 'lo' : ''}`}>{c.rating.toFixed(2)}</span> : '—'}</td></tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataTable cols={[
+            { key: 'season', label: 'Temporada', role: 'sub' }, { key: 'team', label: 'Equipo', role: 'main' }, { key: 'comps', label: 'Competiciones', role: 'sub' },
+            { key: 'apps', label: 'PJ', title: 'Partidos jugados' }, { key: 'goals', label: <GoalIcon />, short: 'Goles', title: 'Goles' }, { key: 'assists', label: <AssistIcon />, short: 'Asist.', title: 'Asistencias' }, { key: 'rating', label: 'Nota', role: 'aside' },
+          ]} rows={p.career.map((c, i) => ({ key: i, empty: { rating: c.rating == null }, cells: {
+            season: c.season, team: <span className="ev-opp"><Crest team={{ name: c.team, logo: c.teamLogo }} size={18} /><Link to={`/equipo/fm_${c.teamId}`}>{c.team}</Link></span>,
+            comps: <span className="muted pl-comps">{c.comps.map((x) => `${x.league} (${x.apps}/${x.goals})`).join(' · ')}</span>, apps: c.apps, goals: c.goals, assists: c.assists,
+            rating: c.rating != null ? <span className={`rating ${c.rating >= 7.3 ? 'hi' : c.rating < 6.5 ? 'lo' : ''}`}>{c.rating.toFixed(2)}</span> : '—',
+          } }))} />
         </Card>
       )}
       {p.clubs.length > 0 && (
@@ -134,21 +133,19 @@ function FmBody({ p }: { p: FmFull }) {
       )}
       <Card title="Últimos partidos">
         {p.recent.length === 0 ? <Empty>Sin partidos recientes.</Empty> : (
-          <div className="table-wrap">
-            <table className="pl-table">
-              <thead><tr><th>Fecha</th><th>Rival</th><th>Comp.</th><th>Res.</th><th>Min</th><th title="Goles"><GoalIcon /></th><th title="Asistencias"><AssistIcon /></th><th title="Tarjetas"><CardIcon /></th><th>Nota</th></tr></thead>
-              <tbody>{p.recent.map((r) => (
-                <tr key={r.id} className={!r.played ? 'dim' : ''}>
-                  <td>{fmtDate(r.date)}</td><td><span className="ev-opp"><em>{r.isHome ? 'vs' : '@'}</em><Crest team={{ name: r.opp, logo: r.oppLogo }} size={16} />{r.opp}</span></td>
-                  <td className="muted">{r.league}</td><td><span className={`res ${r.gf > r.ga ? 'w' : r.gf < r.ga ? 'l' : 'd'}`}>{r.gf}-{r.ga}</span></td>
-                  <td>{r.played ? `${r.minutes}'` : r.bench ? 'Banquillo' : '—'}</td>
-                  <td>{r.goals ? <b className="hit hit-y"><Check size={12} />{r.goals > 1 ? r.goals : ''}</b> : r.played ? <span className="hit hit-n"><X size={12} /></span> : ''}</td>
-                  <td>{r.assists || ''}</td><td>{r.yellow ? <CardIcon /> : null}{r.red ? <CardIcon red /> : null}</td>
-                  <td>{r.rating != null ? <span className={`rating ${r.rating >= 7.5 ? 'hi' : r.rating < 6.3 ? 'lo' : ''}`}>{r.rating.toFixed(1)}</span> : '—'}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataTable cols={[
+            { key: 'date', label: 'Fecha', role: 'sub' }, { key: 'opp', label: 'Rival', role: 'main' }, { key: 'league', label: 'Comp.', role: 'sub' }, { key: 'res', label: 'Res.', role: 'aside' },
+            { key: 'min', label: 'Min', short: 'Min' }, { key: 'goals', label: <GoalIcon />, short: 'Gol', title: 'Goles' }, { key: 'assists', label: <AssistIcon />, short: 'Asist.', title: 'Asistencias' },
+            { key: 'cards', label: <CardIcon />, short: 'Tarj.', title: 'Tarjetas' }, { key: 'rating', label: 'Nota' },
+          ]} rows={p.recent.map((r) => ({ key: r.id, dim: !r.played, empty: { assists: !r.assists, cards: !r.yellow && !r.red, rating: r.rating == null, goals: !r.played },
+            cells: {
+              date: fmtDate(r.date), opp: <span className="ev-opp"><em>{r.isHome ? 'vs' : '@'}</em><Crest team={{ name: r.opp, logo: r.oppLogo }} size={16} />{r.opp}</span>,
+              league: <span className="muted">{r.league}</span>, res: <span className={`res ${r.gf > r.ga ? 'w' : r.gf < r.ga ? 'l' : 'd'}`}>{r.gf}-{r.ga}</span>,
+              min: r.played ? `${r.minutes}'` : r.bench ? 'Banquillo' : '—',
+              goals: r.goals ? <b className="hit hit-y"><Check size={12} />{r.goals > 1 ? r.goals : ''}</b> : r.played ? <span className="hit hit-n"><X size={12} /></span> : '',
+              assists: r.assists || '', cards: <>{r.yellow ? <CardIcon /> : null}{r.red ? <CardIcon red /> : null}</>,
+              rating: r.rating != null ? <span className={`rating ${r.rating >= 7.5 ? 'hi' : r.rating < 6.3 ? 'lo' : ''}`}>{r.rating.toFixed(1)}</span> : '—',
+            } }))} />
         )}
       </Card>
     </>
@@ -195,28 +192,29 @@ function LpBody({ p }: { p: LpPlayer }) {
       })()}
       <Card title={<>Carrera <small className="muted">· {seasons} temporadas · {fmtN(tot.apps)} partidos · {fmtN(tot.minutes)} min · {tot.goals} goles · {tot.yellow} amarillas · {tot.red} rojas</small></>} icon={<History size={16} />}>
         {p.career.length === 0 ? <Empty>Sin trayectoria registrada.</Empty> : (
-          <div className="table-wrap">
-            <table className="pl-table">
-              <thead><tr><th>Temporada</th><th>Equipo</th><th>Competición</th><th title="Convocado">PC</th><th title="Jugados">PJ</th><th title="Titular">PT</th><th>Min</th><th title="Goles"><GoalIcon /></th><th title="Amarillas"><CardIcon /></th><th title="Rojas"><CardIcon red /></th><th title="Ganados-Empatados-Perdidos">G-E-P</th></tr></thead>
-              <tbody>{p.career.map((c, i) => (
-                <tr key={i}><td>{c.season}{c.age ? <small className="muted"> · {c.age}a</small> : null}</td>
-                  <td><span className="ev-opp"><Crest team={{ name: c.team, logo: c.teamLogo }} size={18} />{c.teamId ? <Link to={`/equipo/lp_${c.teamId}`}>{c.team}</Link> : c.team}</span></td>
-                  <td className="muted">{c.comp}{c.rank && <small> · {c.rank}</small>}</td><td>{c.called}</td><td>{c.apps}</td><td>{c.starts}</td><td>{fmtN(c.minutes)}</td><td>{c.goals}</td><td>{c.yellow}</td><td>{c.red}</td><td className="muted">{c.won}-{c.drawn}-{c.lost}</td></tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataTable cols={[
+            { key: 'season', label: 'Temporada', role: 'sub' }, { key: 'team', label: 'Equipo', role: 'main' }, { key: 'comp', label: 'Competición', role: 'sub' },
+            { key: 'called', label: 'PC', short: 'Conv.', title: 'Convocado' }, { key: 'apps', label: 'PJ', title: 'Jugados' }, { key: 'starts', label: 'PT', short: 'Titular', title: 'Titular' },
+            { key: 'min', label: 'Min' }, { key: 'goals', label: <GoalIcon />, short: 'Goles', title: 'Goles' }, { key: 'yellow', label: <CardIcon />, short: 'Amar.', title: 'Amarillas' },
+            { key: 'red', label: <CardIcon red />, short: 'Rojas', title: 'Rojas' }, { key: 'gep', label: 'G-E-P', title: 'Ganados-Empatados-Perdidos' },
+          ]} rows={p.career.map((c, i) => ({ key: i, empty: { red: !c.red }, cells: {
+            season: <>{c.season}{c.age ? <small className="muted"> · {c.age} años</small> : null}</>,
+            team: <span className="ev-opp"><Crest team={{ name: c.team, logo: c.teamLogo }} size={18} />{c.teamId ? <Link to={`/equipo/lp_${c.teamId}`}>{c.team}</Link> : c.team}</span>,
+            comp: <span className="muted">{c.comp}{c.rank && <small> · {c.rank}</small>}</span>, called: c.called, apps: c.apps, starts: c.starts, min: fmtN(c.minutes),
+            goals: c.goals, yellow: c.yellow, red: c.red, gep: <span className="muted">{c.won}-{c.drawn}-{c.lost}</span>,
+          } }))} />
         )}
       </Card>
       <Card title="Partidos de esta temporada">
         {p.recent.length === 0 ? <Empty>Aún no ha jugado esta temporada.</Empty> : (
-          <div className="table-wrap">
-            <table className="pl-table">
-              <thead><tr><th>Fecha</th><th>Partido</th><th>Comp.</th><th>Titular</th><th>Min</th><th title="Goles"><GoalIcon /></th><th title="Amarillas"><CardIcon /></th><th title="Rojas"><CardIcon red /></th></tr></thead>
-              <tbody>{p.recent.map((r, i) => (
-                <tr key={i}><td>{r.date ? fmtDate(r.date) : '—'}</td><td>{r.home} <b>{r.hg}-{r.ag}</b> {r.away}</td><td className="muted">{r.league}</td><td>{r.starter ? 'Sí' : 'No'}</td><td>{r.minutes}'</td><td>{r.goals || ''}</td><td>{r.yellow || ''}</td><td>{r.red || ''}</td></tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataTable cols={[
+            { key: 'date', label: 'Fecha', role: 'sub' }, { key: 'match', label: 'Partido', role: 'main' }, { key: 'league', label: 'Comp.', role: 'sub' },
+            { key: 'starter', label: 'Titular' }, { key: 'min', label: 'Min' }, { key: 'goals', label: <GoalIcon />, short: 'Goles', title: 'Goles' },
+            { key: 'yellow', label: <CardIcon />, short: 'Amar.', title: 'Amarillas' }, { key: 'red', label: <CardIcon red />, short: 'Rojas', title: 'Rojas' },
+          ]} rows={p.recent.map((r, i) => ({ key: i, empty: { goals: !r.goals, yellow: !r.yellow, red: !r.red }, cells: {
+            date: r.date ? fmtDate(r.date) : '—', match: <span className="dt-match">{r.home} <b>{r.hg}-{r.ag}</b> {r.away}</span>, league: <span className="muted">{r.league}</span>,
+            starter: r.starter ? 'Sí' : 'No', min: `${r.minutes}'`, goals: r.goals || '', yellow: r.yellow || '', red: r.red || '',
+          } }))} />
         )}
       </Card>
     </>

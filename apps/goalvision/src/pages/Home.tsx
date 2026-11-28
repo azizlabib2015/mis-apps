@@ -83,7 +83,7 @@ export default function Home() {
         <button className={`side-item side-all ${league == null ? 'active' : ''}`} onClick={() => setLeague(null)}>
           <span className="flag"><Trophy size={16} /></span><span className="si-name">Todas las ligas<small>Partidos de este día</small></span><em>{fixtures?.length ?? '…'}</em>
         </button>
-        <Link to="/regional" className="side-item side-regional"><span className="flag"><MapPin size={16} /></span><span className="si-name">Fútbol regional<small>Tercera Federación y categorías regionales</small></span><ChevronRight size={16} /></Link>
+        <Link to="/ligas" className="side-item side-regional"><span className="flag"><MapPin size={16} /></span><span className="si-name">Todas las ligas y fútbol regional<small>Por país y por comunidad</small></span><ChevronRight size={16} /></Link>
         <div className="side-scroll">
           {favLeagues.length > 0 && <div className="side-label">Favoritas</div>}
           {meta?.leagues.filter((l) => favLeagues.includes(l.id)).map((l) => <LeagueBtn key={l.id} l={l} n={counts.get(l.id)} active={league === l.id} fav onClick={() => setLeague(l.id)} onFav={() => setFavLeagues(toggle(favLeagues, l.id))} />)}

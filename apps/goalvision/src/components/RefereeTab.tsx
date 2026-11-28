@@ -1,3 +1,4 @@
+import { DataTable } from './DataTable';
 import { Database, Gavel, RefreshCw } from 'lucide-react';
 import type { MatchDetail } from '../api';
 import type { BackfillProgress, RefStats } from '../lib/extra';
@@ -64,20 +65,15 @@ export function RefereeTab({ m, rs, loading, progress, onMore }: { m: MatchDetai
       </Card>
       {n > 0 && (
         <Card title="Sus últimos partidos">
-          <div className="table-wrap">
-            <table className="ref-table">
-              <thead><tr><th>Fecha</th><th>Partido</th><th>Res.</th><th title="Amarillas local-visitante"><CardIcon /></th><th title="Rojas"><CardIcon red /></th><th>Faltas</th><th>Córners</th><th>Pen.</th></tr></thead>
-              <tbody>
-                {rs!.rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>{fmtDate(r.date)}</td><td className="ref-m">{r.home} - {r.away}</td><td>{r.hg}-{r.ag}</td>
-                    <td><b>{(r.yh ?? 0) + (r.ya ?? 0)}</b> <small className="muted">({r.yh ?? '?'}-{r.ya ?? '?'})</small></td>
-                    <td>{(r.rh ?? 0) + (r.ra ?? 0) || ''}</td><td>{r.fh != null && r.fa != null ? r.fh + r.fa : '—'}</td><td>{r.ch != null && r.ca != null ? r.ch + r.ca : '—'}</td><td>{r.pens || ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable cols={[
+            { key: 'date', label: 'Fecha', role: 'sub' }, { key: 'match', label: 'Partido', role: 'main' }, { key: 'res', label: 'Res.', role: 'aside' },
+            { key: 'y', label: <CardIcon />, short: 'Amarillas', title: 'Amarillas local-visitante' }, { key: 'r', label: <CardIcon red />, short: 'Rojas', title: 'Rojas' },
+            { key: 'f', label: 'Faltas' }, { key: 'c', label: 'Córners' }, { key: 'p', label: 'Pen.', short: 'Penaltis' },
+          ]} rows={rs!.rows.map((r) => { const red = (r.rh ?? 0) + (r.ra ?? 0); return { key: r.id, empty: { r: !red, p: !r.pens }, cells: {
+            date: fmtDate(r.date), match: <span className="ref-m">{r.home} - {r.away}</span>, res: <b className="tm-score">{r.hg}-{r.ag}</b>,
+            y: <><b>{(r.yh ?? 0) + (r.ya ?? 0)}</b> <small className="muted">({r.yh ?? '?'}-{r.ya ?? '?'})</small></>, r: red || '',
+            f: r.fh != null && r.fa != null ? r.fh + r.fa : '—', c: r.ch != null && r.ca != null ? r.ch + r.ca : '—', p: r.pens || '',
+          } }; })} />
         </Card>
       )}
     </div>

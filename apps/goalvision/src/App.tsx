@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { BrowserRouter as Router, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter as Router, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { track } from './lib/track';
 
 function PageTracker() { const loc = useLocation(); useEffect(() => { if (!loc.pathname.startsWith('/match/') && !loc.pathname.startsWith('/jugador/')) track('view'); }, [loc.pathname]); return null; }
-import { CalendarDays, MapPin, Radar, Search, Star, UserRound } from 'lucide-react';
+import { CalendarDays, Radar, Search, Star, Trophy, UserRound } from 'lucide-react';
 import TicketBar from './components/TicketBar';
 import { api, type Meta } from './api';
 import Home from './pages/Home';
@@ -11,7 +11,7 @@ import Match from './pages/Match';
 import Player from './pages/Player';
 import Team from './pages/Team';
 import Competition from './pages/Competition';
-import Regional from './pages/Regional';
+import Leagues from './pages/Leagues';
 import Favorites from './pages/Favorites';
 import UnifiedSearch from './components/UnifiedSearch';
 import Profile, { ProfileBadge } from './pages/Profile';
@@ -32,7 +32,7 @@ export default function App() {
         <div className="bg-mesh" />
         <header className="topbar">
           <Link to="/" className="brand"><span className="brand-mark"><Radar size={18} /></span><span className="brand-name">Goal<b>Vision</b></span></Link>
-          <nav className="top-nav"><Link to="/">Partidos</Link><Link to="/regional">Regional</Link><Link to="/favoritos">Favoritos</Link></nav>
+          <nav className="top-nav"><Link to="/">Partidos</Link><Link to="/ligas">Ligas</Link><Link to="/favoritos">Favoritos</Link></nav>
           <div className="top-search"><UnifiedSearch /></div>
           <div className="top-right">
             <span className="clock hide-m">{clock.toLocaleTimeString('es-ES')}</span>
@@ -48,7 +48,8 @@ export default function App() {
           <Route path="/jugador/:id" element={<Player />} />
           <Route path="/equipo/:id" element={<Team />} />
           <Route path="/competicion/:id" element={<Competition />} />
-          <Route path="/regional" element={<Regional />} />
+          <Route path="/ligas" element={<Leagues />} />
+          <Route path="/regional" element={<RegionalRedirect />} />
           <Route path="/favoritos" element={<Favorites />} />
           <Route path="/perfil" element={<Profile />} />
         </Routes>
@@ -72,6 +73,12 @@ function ProfileButton() {
     : <Link to="/perfil" className="prof-btn login">Entrar</Link>;
 }
 
+/** Enlaces antiguos a /regional → página de ligas, conservando la comunidad abierta. */
+function RegionalRedirect() {
+  const loc = useLocation();
+  return <Navigate to={`/ligas${loc.search}`} replace />;
+}
+
 /** Barra de pestañas inferior (solo móvil), como una app nativa. El buscador se abre a pantalla completa. */
 function TabBar() {
   const loc = useLocation();
@@ -82,7 +89,7 @@ function TabBar() {
   const p = loc.pathname;
   const tabs = [
     { to: '/', label: 'Partidos', icon: <CalendarDays size={22} />, on: p === '/' || p.startsWith('/match') },
-    { to: '/regional', label: 'Regional', icon: <MapPin size={22} />, on: p.startsWith('/regional') || p.startsWith('/competicion') },
+    { to: '/ligas', label: 'Ligas', icon: <Trophy size={22} />, on: p.startsWith('/ligas') || p.startsWith('/competicion') },
     { to: '#buscar', label: 'Buscar', icon: <Search size={22} />, on: search },
     { to: '/favoritos', label: 'Favoritos', icon: <Star size={22} />, on: p.startsWith('/favoritos') },
     { to: '/perfil', label: user ? user.name.split(' ')[0] : 'Perfil', icon: user ? <ProfileBadge avatar={user.avatar} name={user.name} size={24} /> : <UserRound size={22} />, on: p.startsWith('/perfil') },

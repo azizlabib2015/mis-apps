@@ -1,3 +1,4 @@
+import { DataTable, type Col } from '../components/DataTable';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, ListOrdered, Users } from 'lucide-react';
@@ -83,29 +84,28 @@ export default function Team() {
       </div>
       <Card title={<>Plantilla <small className="muted">· {t.squad.length} jugadores</small></>} icon={<Users size={16} />}>
         {t.squad.length === 0 ? <Empty>Plantilla no disponible.</Empty> : (
-          <div className="table-wrap">
-            <table className="pl-table">
-              <thead><tr><th>Jugador</th><th>Posición</th><th>Edad</th>{t.source === 'lp' && <><th>PJ</th><th>PT</th><th>Min</th><th title="Goles"><GoalIcon /></th><th title="Amarillas"><CardIcon /></th><th title="Rojas"><CardIcon red /></th></>}</tr></thead>
-              <tbody>{t.squad.map((p) => (
-                <tr key={p.id}>
-                  <td><Link to={playerLink(p.id)} className="pcell"><Avatar name={p.name} photo={p.photo} size={30} /><div><b>{p.number != null && <span className="muted">{p.number} · </span>}{p.name}</b>{p.fullName && <small>{p.fullName}</small>}</div></Link></td>
-                  <td className="muted">{p.pos}</td><td>{p.age ?? '—'}</td>
-                  {t.source === 'lp' && <><td>{p.apps}</td><td>{p.starts}</td><td>{p.minutes}</td><td>{p.goals || ''}</td><td>{p.yellow || ''}</td><td>{p.red || ''}</td></>}
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+          <DataTable cols={[
+            { key: 'player', label: 'Jugador', role: 'main' }, { key: 'pos', label: 'Posición', role: 'sub' }, { key: 'age', label: 'Edad', role: 'sub' },
+            ...(t.source === 'lp' ? [
+              { key: 'apps', label: 'PJ', title: 'Jugados' }, { key: 'starts', label: 'PT', short: 'Titular', title: 'Titular' }, { key: 'min', label: 'Min' },
+              { key: 'goals', label: <GoalIcon />, short: 'Goles', title: 'Goles' }, { key: 'yellow', label: <CardIcon />, short: 'Amar.', title: 'Amarillas' }, { key: 'red', label: <CardIcon red />, short: 'Rojas', title: 'Rojas' },
+            ] as Col[] : []),
+          ]} rows={t.squad.map((p) => ({ key: p.id, empty: { goals: !p.goals, yellow: !p.yellow, red: !p.red, age: p.age == null }, cells: {
+            player: <Link to={playerLink(p.id)} className="pcell"><Avatar name={p.name} photo={p.photo} size={30} /><div><b>{p.number != null && <span className="muted">{p.number} · </span>}{p.name}</b>{p.fullName && <small>{p.fullName}</small>}</div></Link>,
+            pos: <span className="muted">{p.pos}</span>, age: p.age != null ? `${p.age} años` : '—',
+            apps: p.apps, starts: p.starts, min: p.minutes, goals: p.goals || '', yellow: p.yellow || '', red: p.red || '',
+          } }))} />
         )}
       </Card>
       {t.standings.length > 0 && (
         <Card title="Clasificación" icon={<ListOrdered size={16} />}>
           <div className="table-wrap">
-            <table className="pl-table">
-              <thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>Pts</th></tr></thead>
+            <table className="pl-table st-table">
+              <thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th className="m-hide">G</th><th className="m-hide">E</th><th className="m-hide">P</th><th className="m-hide">GF</th><th className="m-hide">GC</th><th title="Diferencia de goles">DG</th><th>Pts</th></tr></thead>
               <tbody>{t.standings.map((r) => (
                 <tr key={r.team.id} className={r.team.id === tid ? 'me' : ''}><td>{r.rank}</td>
                   <td><Link to={`/equipo/${t.source}_${r.team.id}${t.source === 'lp' && t.compId ? `_${t.compId}` : ''}`} className="ev-opp"><Crest team={r.team} size={18} />{r.team.name}</Link></td>
-                  <td>{r.played}</td><td>{r.win}</td><td>{r.draw}</td><td>{r.lose}</td><td>{r.gf}</td><td>{r.ga}</td><td><b>{r.points}</b></td></tr>
+                  <td>{r.played}</td><td className="m-hide">{r.win}</td><td className="m-hide">{r.draw}</td><td className="m-hide">{r.lose}</td><td className="m-hide">{r.gf}</td><td className="m-hide">{r.ga}</td><td className="muted">{r.gf - r.ga > 0 ? '+' : ''}{r.gf - r.ga}</td><td><b>{r.points}</b></td></tr>
               ))}</tbody>
             </table>
           </div>
