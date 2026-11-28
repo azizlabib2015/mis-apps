@@ -37,7 +37,8 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const types = (sp.get('mk') ? sp.get('mk')!.split(',') : DEFAULT_TYPES).filter((t) => MARKET_TYPES.some((m) => m.id === t)) as MarketType[];
   const n = Math.max(1, Math.min(10, Number(sp.get('n') || 4)));
   const level = (LEVELS.some((l) => l.id === sp.get('nivel')) ? sp.get('nivel') : 'equilibrada') as Level;
-  const matchSel = sp.get('pt') || '';
+  const ptList = (sp.get('pt') || '').split(',').filter(Boolean);
+  const matchSel = ptList.length === 1 ? ptList[0] : '';
   const perMatch = matchSel ? 10 : Math.max(1, Number(sp.get('pm') || 1));
   const [exclude, setExclude] = useState<Set<string>>(new Set());
   const [seed, setSeed] = useState(1);
@@ -68,8 +69,9 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
           </label>
           <label className="pk-field">
             <span className="pk-lbl">Partido</span>
-            <select className="cb-select" value={matchSel} onChange={(e) => { set('pt', e.target.value || null); setExclude(new Set()); }}>
+            <select className="cb-select" value={ptList.length > 1 ? '' : matchSel} onChange={(e) => { set('pt', e.target.value || null); setExclude(new Set()); }}>
               <option value="">Todos ({candidates.length})</option>
+              {ptList.length > 1 && <option value="" disabled>{ptList.length} partidos elegidos</option>}
               {candidates.map((f) => <option key={String(f.id)} value={String(f.id)}>{fmtTime(f.date)} · {f.home.name} - {f.away.name}</option>)}
             </select>
           </label>

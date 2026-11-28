@@ -122,7 +122,7 @@ export default function Home() {
           <label className="ds-cal"><CalendarDays size={16} /><input type="date" value={date} onChange={(e) => e.target.value && setSp({ date: e.target.value })} /></label>
         </div>
 
-        <Link to={`/pronosticos${date !== today ? `?date=${date}` : ''}`} className="home-picks"><Target size={20} /><span><b>Pronósticos por horas</b><small>Filtra por franja, ligas y probabilidad: quién gana y quién pierde</small></span><ChevronRight size={18} /></Link>
+        <Link to={`/combinadas${date !== today ? `?date=${date}` : ''}`} className="home-picks"><Target size={20} /><span><b>Combinadas</b><small>Pídela con tus palabras o filtra por horas, liga, partido y jugador</small></span><ChevronRight size={18} /></Link>
         {featured && <Featured f={featured} onOpen={() => nav(`/match/${featured.id}`)} />}
 
         <div className="filters">

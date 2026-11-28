@@ -1,35 +1,32 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Clock, RefreshCw, Search, SlidersHorizontal, Star, X } from 'lucide-react';
+import { ArrowLeft, Clock, Search, Send, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
 import { api, type Fixture } from '../api';
 import { buildMarkets } from '../lib/model';
 import { legsFor, type Leg } from '../lib/combo';
 import ComboBuilder from '../components/ComboBuilder';
 import { useFavs } from '../lib/favs';
-import { Crest, Empty, Skeleton, fmtTime } from '../components/ui';
+import { parseIntent, resolveEntities, type Intent } from '../lib/comboPrompt';
+import { MARKET_TYPES } from '../lib/combo';
 import { Flag } from '../components/Icons';
 
-/** Pronósticos filtrados: día, franja horaria, ligas y probabilidad mínima → quién gana y quién pierde. */
+/** Combinadas: filtros de día, horas, ligas y equipo + asistente de texto que arma la combinada con los datos de la app. */
 type P = { p1: number; pX: number; p2: number; legs: Leg[] };
 const probs = new Map<string, P | null>(); // caché de la sesión
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(fc|cf|cd|ud|sd|rcd|club|deportivo|futbol|real)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
-const pc = (x: number) => `${Math.round(x * 100)}%`;
-type PickKind = 'fav' | 'home' | 'away' | 'draw';
+const EXAMPLES = ['Combinada segura de córners y tarjetas para hoy de 16 a 20', 'Tiros a puerta y remates del Betis', 'Cuota 5 con partidos de LaLiga esta noche', 'Triple arriesgada de goles y ambos marcan mañana por la tarde'];
 
 export default function Picks() {
   const [sp, setSp] = useSearchParams();
   const today = iso(new Date());
   const date = sp.get('date') || today;
   const from = Number(sp.get('de') ?? 14), to = Number(sp.get('a') ?? 18);
-  const min = Number(sp.get('min') ?? 55);
-  const pick = (sp.get('tipo') as PickKind) || 'fav';
   const onlyFav = sp.get('fav') === '1';
   const pending = sp.get('pend') !== '0';
-  const mode = sp.get('modo') === 'combi' ? 'combi' : 'win';
-  const matchSel = sp.get('pt') || '';
+  const matchSel = (sp.get('pt') || '').split(',').filter(Boolean);
   const team = sp.get('eq') || '';
   const myTeams = sp.get('mis') === '1';
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean).map(Number);
@@ -69,7 +66,7 @@ export default function Picks() {
     (!teamQ || norm(f.home.name).includes(teamQ) || norm(f.away.name).includes(teamQ) || `${f.home.name} ${f.away.name}`.toLowerCase().includes(team.toLowerCase())) &&
     (!myTeams || [f.home.name, f.away.name].some((n) => favTeamNames.some((t) => t && (norm(n) === t || norm(n).includes(t) || t.includes(norm(n))))))
   ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const candidates = useMemo(() => (mode === 'combi' && matchSel ? base.filter((f) => String(f.id) === matchSel) : base), [base, mode, matchSel]);
+  const candidates = useMemo(() => (matchSel.length ? base.filter((f) => matchSel.includes(String(f.id))) : base), [base, matchSel.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // calcula probabilidades de los candidatos, 4 a la vez
   const todo = candidates.filter((f) => !probs.has(String(f.id)));
@@ -91,30 +88,73 @@ export default function Picks() {
     return () => { alive = false; };
   }, [todoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rows = candidates.map((f) => {
-    const p = probs.get(String(f.id));
-    if (!p) return { f, p, sel: null as null | { side: 'home' | 'away' | 'draw'; prob: number } };
-    const side = pick === 'home' ? 'home' : pick === 'away' ? 'away' : pick === 'draw' ? 'draw' : p.p1 >= p.p2 ? (p.pX > Math.max(p.p1, p.p2) ? 'draw' : 'home') : (p.pX > p.p2 ? 'draw' : 'away');
-    const prob = side === 'home' ? p.p1 : side === 'away' ? p.p2 : p.pX;
-    return { f, p, sel: { side, prob } as { side: 'home' | 'away' | 'draw'; prob: number } };
-  });
-  const byTeam = !!teamQ || myTeams;
-  const shown = rows.filter((r) => r.sel && (byTeam || r.sel.prob * 100 >= min)).sort((a, b) => b.sel!.prob - a.sel!.prob);
   const done = candidates.length - todo.length;
-  const failed = rows.filter((r) => r.p === null).length;
+  const legs = candidates.flatMap((f) => probs.get(String(f.id))?.legs || []);
+
+  // ---- Asistente: texto → filtros + combinada ----
+  const [q, setQ] = useState('');
+  const [ask, setAsk] = useState<{ text: string; intent: Intent; stage: 'teams' | 'players' | 'done'; date: string; found: string[] } | null>(null);
+  const submit = (text: string) => {
+    const t = text.trim(); if (!t) return;
+    const intent = parseIntent(t);
+    const d = intent.date || date;
+    setMany({
+      date: d === today ? null : d, de: intent.from != null ? String(intent.from) : sp.get('de'), a: intent.to != null ? String(intent.to) : sp.get('a'),
+      mk: intent.types ? intent.types.join(',') : sp.get('mk'), n: intent.n ? String(intent.n) : sp.get('n'), nivel: intent.level && intent.level !== 'equilibrada' ? intent.level : intent.level ? null : sp.get('nivel'),
+      pm: intent.pm && intent.pm > 1 ? String(Math.min(3, intent.pm)) : intent.pm === 1 ? null : sp.get('pm'),
+      eq: null, pt: null, ligas: null, jug: null, mis: null, fav: null,
+    });
+    setAsk({ text: t, intent, stage: 'teams', date: d, found: [] });
+  };
+  // 2.º paso: con los partidos del día ya cargados, buscamos ligas y equipos nombrados
+  useEffect(() => {
+    if (!ask || ask.stage !== 'teams' || !fixtures || date !== ask.date) return;
+    const r = resolveEntities(ask.text, inRange, []);
+    const found: string[] = [];
+    const upd: Record<string, string | null> = {};
+    if (r.leagues.length) { upd.ligas = r.leagues.join(','); found.push(...r.leagueNames); }
+    const ms = r.matches.filter((f) => !r.leagues.length || r.leagues.includes(f.league.id));
+    if (ms.length) { upd.pt = ms.map((f) => String(f.id)).join(','); found.push(...ms.map((f) => `${f.home.name} - ${f.away.name}`)); }
+    else if (r.teams.length) found.push(...r.teams.map((t) => `${t} (no juega en esa franja)`));
+    if (Object.keys(upd).length) setMany(upd);
+    setAsk({ ...ask, stage: 'players', found });
+  }, [ask, fixtures, date, inRange]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 3.er paso: cuando están analizados los partidos, buscamos jugadores nombrados
+  useEffect(() => {
+    if (!ask || ask.stage !== 'players' || !fixtures || todo.length) return;
+    const names = [...new Set(legs.filter((l) => l.player).map((l) => l.player!))];
+    const r = resolveEntities(ask.text, [], names);
+    if (r.players.length) set('jug', r.players.join('|'));
+    setAsk({ ...ask, stage: 'done', found: [...ask.found, ...r.players] });
+  }, [ask, fixtures, todo.length, legs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const summary = ask ? [...ask.intent.understood, ...(ask.intent.types ? [ask.intent.types.map((t) => MARKET_TYPES.find((m) => m.id === t)!.label.toLowerCase()).join(', ')] : []), ...ask.found] : [];
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 1));
   return (
     <div className="page picks-page">
       <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
       <header className="lp-head">
-        <h1>Pronósticos</h1>
-        <p className="muted">Elige día, horas, ligas o equipo. Mira quién es favorito para ganar o arma una combinada de goles, córners, tarjetas, remates y tiros a puerta.</p>
+        <h1>Combinadas</h1>
+        <p className="muted">Pídela con tus palabras o ajusta los filtros. Todo sale de los datos de la app: goles, córners, tarjetas, remates, tiros a puerta y jugadores.</p>
       </header>
-      <div className="pk-tabs" role="tablist">
-        <button role="tab" aria-selected={mode === 'win'} className={mode === 'win' ? 'on' : ''} onClick={() => set('modo', null)}>Quién gana</button>
-        <button role="tab" aria-selected={mode === 'combi'} className={mode === 'combi' ? 'on' : ''} onClick={() => set('modo', 'combi')}>Combinada</button>
-      </div>
+
+      <section className="ask card">
+        <form className="ask-form" onSubmit={(e) => { e.preventDefault(); submit(q); }}>
+          <Sparkles size={18} className="ask-ic" />
+          <textarea value={q} onChange={(e) => setQ(e.target.value)} rows={2} placeholder="Ej.: combinada segura de córners y tarjetas para hoy de 16 a 20 con partidos de LaLiga"
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(q); } }} aria-label="Pide tu combinada" />
+          <button type="submit" className="ask-send" aria-label="Crear combinada" disabled={!q.trim()}><Send size={18} /></button>
+        </form>
+        {ask ? (
+          <div className="ask-reply">
+            <p className="ask-you">«{ask.text}»</p>
+            {summary.length ? <div className="ask-chips">{summary.map((x, i) => <span key={i}>{x}</span>)}</div> : <p className="muted">No he reconocido día, horas, mercados ni equipos en ese texto. Prueba con algo como los ejemplos de abajo.</p>}
+            <small className="muted">{ask.stage === 'done' ? 'Combinada lista abajo. Puedes retocar cualquier filtro.' : ask.stage === 'players' && ask.text ? 'Analizando partidos…' : 'Buscando partidos…'}</small>
+          </div>
+        ) : (
+          <div className="ask-ex">{EXAMPLES.map((e) => <button key={e} onClick={() => { setQ(e); submit(e); }}>{e}</button>)}</div>
+        )}
+      </section>
 
       <section className="pk-filters card">
         <div className="pk-field">
@@ -139,18 +179,6 @@ export default function Picks() {
             <button className={`chip ${myTeams ? 'on' : ''}`} onClick={() => set('mis', myTeams ? null : '1')} disabled={!favs.teams.length} title={favs.teams.length ? 'Solo partidos de tus equipos favoritos' : 'Añade equipos a favoritos desde su ficha'}><Star size={14} />Mis equipos{favs.teams.length ? ` (${favs.teams.length})` : ''}</button>
           </div>
         </div>
-        {mode === 'win' && <>
-        <div className="pk-field">
-          <span className="pk-lbl">Qué buscas</span>
-          <div className="pk-seg">
-            {([['fav', 'Favorito'], ['home', 'Gana local'], ['away', 'Gana visitante'], ['draw', 'Empate']] as const).map(([k, l]) => <button key={k} className={pick === k ? 'on' : ''} onClick={() => set('tipo', k === 'fav' ? null : k)}>{l}</button>)}
-          </div>
-        </div>
-        <div className="pk-field">
-          <span className="pk-lbl">Probabilidad mínima <b>{min}%</b></span>
-          <input type="range" min={30} max={90} step={5} value={min} onChange={(e) => set('min', e.target.value)} className="pk-range" aria-label="Probabilidad mínima" />
-        </div>
-        </>}
         <div className="pk-field pk-row">
           <button className={`chip ${showLeagues || leagueSel.length ? 'on' : ''}`} onClick={() => setShowLeagues((v) => !v)}><SlidersHorizontal size={14} />Ligas{leagueSel.length ? ` (${leagueSel.length})` : ''}</button>
           <button className={`chip ${onlyFav ? 'on' : ''}`} onClick={() => set('fav', onlyFav ? null : '1')}>Solo mis favoritas</button>
@@ -167,58 +195,10 @@ export default function Picks() {
         )}
       </section>
 
-      {mode === 'combi' ? (
-        <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues}
-          scoped={candidates} legs={candidates.flatMap((f) => probs.get(String(f.id))?.legs || [])} done={done} />
-      ) : (<>
-      <div className="pk-status">
-        {fixtures && (byTeam ? <span><b>{shown.length}</b> {shown.length === 1 ? 'partido' : 'partidos'} de {myTeams && !teamQ ? 'tus equipos' : `«${team || 'tus equipos'}»`} <small className="muted">(se muestran todos, sin mínimo de probabilidad)</small></span> : <span><b>{shown.length}</b> de {candidates.length} partidos cumplen el filtro</span>)}
-        {todo.length > 0 && <span className="muted"><RefreshCw size={13} className="spin" /> Calculando {done}/{candidates.length}…</span>}
-        {failed > 0 && <span className="muted">{failed} sin datos suficientes</span>}
-      </div>
-
-      {err && <Empty>{err}</Empty>}
-      {!fixtures && !err && [0, 1, 2].map((i) => <Skeleton key={i} h={110} />)}
-      {fixtures && candidates.length === 0 && byTeam && <Empty>{team ? `«${team}»` : 'Tus equipos'} no {team ? 'juega' : 'juegan'} {pending ? 'sin empezar ' : ''}entre las {String(from).padStart(2, '0')}:00 y las {to === 24 ? '23:59' : `${String(to).padStart(2, '0')}:00`}. Prueba «Todo el día» u otro día.</Empty>}
-      {fixtures && candidates.length === 0 && !byTeam && <Empty>No hay partidos {pending ? 'sin empezar ' : ''}entre las {String(from).padStart(2, '0')}:00 y las {to === 24 ? '23:59' : `${String(to).padStart(2, '0')}:00`}. Prueba otra franja u otro día.</Empty>}
-      {fixtures && candidates.length > 0 && shown.length === 0 && !todo.length && !byTeam && <Empty>Ningún partido llega al {min}%. Baja la probabilidad mínima.</Empty>}
-
-      <div className="pk-list">
-        {shown.map(({ f, p, sel }) => <PickCard key={String(f.id)} f={f} p={p!} side={sel!.side} prob={sel!.prob} />)}
-      </div>
-      </>)}
-      <p className="muted pk-note">Las probabilidades salen del modelo estadístico de la app (goles esperados de cada equipo). Son orientativas, no una garantía.</p>
+      <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues}
+        scoped={candidates} legs={legs} done={done} />
+      <p className="muted pk-note">Las probabilidades salen del modelo estadístico de la app. Son orientativas, no una garantía.</p>
     </div>
   );
 }
 
-function PickCard({ f, p, side, prob }: { f: Fixture; p: P; side: 'home' | 'away' | 'draw'; prob: number }) {
-  const win = side === 'home' ? f.home : side === 'away' ? f.away : null;
-  const lose = side === 'home' ? f.away : side === 'away' ? f.home : null;
-  const fin = f.status.finished, gh = f.goals.home ?? 0, ga = f.goals.away ?? 0;
-  const real = fin ? (gh > ga ? 'home' : gh < ga ? 'away' : 'draw') : null;
-  const conf = prob >= 0.7 ? 'hi' : prob >= 0.55 ? 'mid' : 'lo';
-  return (
-    <Link to={`/match/${f.id}`} className="pk-card card">
-      <div className="pk-top">
-        <span className="pk-time">{f.status.live ? <b className="live-txt">En juego</b> : fin ? 'Final' : fmtTime(f.date)}</span>
-        <span className="pk-league"><Flag country={f.league.country} size={11} />{f.league.name}</span>
-        {real && <span className={`pk-hit ${real === side ? 'y' : 'n'}`}>{real === side ? <><Check size={13} />Acertado</> : <><X size={13} />Fallado</>}</span>}
-      </div>
-      <div className="pk-teams">
-        <span className={side === 'home' ? 'w' : side === 'away' ? 'l' : ''}><Crest team={f.home} size={22} /><b>{f.home.name}</b>{(fin || f.status.live) && <em>{gh}</em>}</span>
-        <span className={side === 'away' ? 'w' : side === 'home' ? 'l' : ''}><Crest team={f.away} size={22} /><b>{f.away.name}</b>{(fin || f.status.live) && <em>{ga}</em>}</span>
-      </div>
-      <div className="pk-verdict">
-        <div className={`pk-prob ${conf}`}><b>{pc(prob)}</b><small>{side === 'draw' ? 'empate' : 'gana'}</small></div>
-        <div className="pk-say">
-          {win ? <><span>Gana <b>{win.name}</b></span><span className="muted">Pierde {lose!.name} · empate {pc(p.pX)}</span></> : <><span><b>Empate</b> más probable</span><span className="muted">{f.home.name} {pc(p.p1)} · {f.away.name} {pc(p.p2)}</span></>}
-        </div>
-      </div>
-      <div className="pk-bar" aria-label={`Local ${pc(p.p1)}, empate ${pc(p.pX)}, visitante ${pc(p.p2)}`}>
-        <i style={{ width: pc(p.p1) }} className="h" /><i style={{ width: pc(p.pX) }} className="d" /><i style={{ width: pc(p.p2) }} className="a" />
-      </div>
-      <div className="pk-legend"><span>1 · {pc(p.p1)}</span><span>X · {pc(p.pX)}</span><span>2 · {pc(p.p2)}</span></div>
-    </Link>
-  );
-}
