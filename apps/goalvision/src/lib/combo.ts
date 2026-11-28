@@ -73,42 +73,97 @@ export function legsFor(f: Fixture, a: Analysis, mk: Markets): Leg[] {
 }
 
 /** Arma la combinada: una selección por tipo y partido, la más cercana al objetivo del nivel. */
+/** Grupo de mercado dentro de un partido: limita cuántas selecciones «parecidas» se juntan. */
+const groupOf = (l: Leg) => {
+  const f = familyOf(l);
+  if (l.type === 'jugador') return f;
+  if (f === 'res') return 'res';
+  if (f === 'btts' || f === 'g' || f === 'gh' || f === 'ga') return 'goles';
+  if (f === 's' || f === 'sh' || f === 'sa') return 'remates';
+  if (f === 't' || f === 'th' || f === 'ta') return 'puerta';
+  return f;
+};
+const GROUP_MAX: Record<string, number> = { res: 1, goles: 2, remates: 2, puerta: 2 };
+/** Dos selecciones del mismo partido que se contradicen (no pueden darse a la vez o casi nunca). */
+function conflicts(a: Leg, b: Leg) {
+  if (a.fixtureId !== b.fixtureId) return false;
+  const k = (l: Leg) => l.id.slice(l.fixtureId.length + 1);
+  const pair = (x: string, y: string, test: (p: string, q: string) => boolean) => test(x, y) || test(y, x);
+  const ka = k(a), kb = k(b);
+  const under = (s: string) => { const m = s.match(/^(g|gh|ga):u(\d+(?:\.\d+)?)$/); return m ? { who: m[1], line: Number(m[2]) } : null; };
+  const over = (s: string) => { const m = s.match(/^(g|gh|ga):o(\d+(?:\.\d+)?)$/); return m ? { who: m[1], line: Number(m[2]) } : null; };
+  return pair(ka, kb, (x, y) => {
+    const ux = under(x), oy = over(y), uy = under(y);
+    // ambos marcan + partido casi sin goles
+    if (x === 'bttsY' && uy && ((uy.who === 'g' && uy.line <= 1.5) || (uy.who !== 'g' && uy.line <= 0.5))) return true;
+    // total de goles bajo + un equipo que marca muchos
+    if (ux && oy && ux.who === 'g' && oy.who !== 'g' && oy.line >= ux.line - 0.5) return true;
+    // un equipo no marca + ese equipo gana
+    if (ux && ux.line <= 0.5 && ((ux.who === 'gh' && y === '1') || (ux.who === 'ga' && y === '2'))) return true;
+    // empate + «no hay empate»
+    if (x === 'X' && y === '12') return true;
+    return false;
+  });
+}
+
+/** Arma la combinada de forma equilibrada: cubre cada partido, reparte tipos y evita selecciones incompatibles. */
 export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; level: Level; perMatch: number; exclude: Set<string>; seed: number; players?: string[] }): Leg[] {
   const target = LEVELS.find((l) => l.id === opts.level)!.target;
   const lo = target - 0.06, hi = Math.min(0.92, target + 0.1);
-  // mejor línea por (partido, tipo): la más cercana al objetivo dentro de la banda
-  const best = new Map<string, Leg[]>();
-  for (const l of all) {
-    if (!opts.types.includes(l.type) || opts.exclude.has(l.id) || l.p < lo || l.p > hi) continue;
-    const k = `${l.fixtureId}|${familyOf(l)}`;
-    (best.get(k) || best.set(k, []).get(k)!).push(l);
-  }
-  // un poco de aleatoriedad controlada para «Otra combinación»
   let s = opts.seed || 1; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const pool: Leg[] = [];
-  best.forEach((ls) => { ls.sort((x, y) => Math.abs(x.p - target) - Math.abs(y.p - target)); pool.push(ls[Math.min(ls.length - 1, opts.seed > 1 ? Math.floor(rnd() * Math.min(2, ls.length)) : 0)]); });
-  const score = (l: Leg) => 1 - Math.abs(l.p - target) * 2 + l.p * 0.2 + (opts.seed > 1 ? rnd() * 0.08 : 0);
-  pool.sort((x, y) => score(y) - score(x));
-  const out: Leg[] = [], perMatch = new Map<string, number>(), perType = new Map<MarketType, number>();
-  const ok = (l: Leg) => (perMatch.get(l.fixtureId) || 0) < opts.perMatch && !out.some((o) => o.fixtureId === l.fixtureId && familyOf(o) === familyOf(l));
-  const take = (l: Leg) => { out.push(l); perMatch.set(l.fixtureId, (perMatch.get(l.fixtureId) || 0) + 1); perType.set(l.type, (perType.get(l.type) || 0) + 1); };
-  // 0.º los jugadores elegidos entran siempre: su selección más cercana al objetivo (aunque quede fuera de la banda)
+  const jitter = () => (opts.seed > 1 ? rnd() * 0.08 : 0);
+  const usable = all.filter((l) => opts.types.includes(l.type) && !opts.exclude.has(l.id));
+  // por (partido, familia): la línea más cercana al objetivo. «strict» = dentro de la banda; «loose» = la más cercana aunque se salga (mín. 55%)
+  const pick = (inBand: boolean) => {
+    const m = new Map<string, Leg[]>();
+    for (const l of usable) {
+      if (inBand ? l.p < lo || l.p > hi : l.p < 0.55 || l.p > 0.95) continue;
+      const k = `${l.fixtureId}|${familyOf(l)}`; (m.get(k) || m.set(k, []).get(k)!).push(l);
+    }
+    const out: Leg[] = [];
+    m.forEach((ls) => { ls.sort((x, y) => Math.abs(x.p - target) - Math.abs(y.p - target)); out.push(ls[Math.min(ls.length - 1, opts.seed > 1 ? Math.floor(rnd() * Math.min(2, ls.length)) : 0)]); });
+    return out;
+  };
+  const strict = pick(true), loose = pick(false);
+  const score = (l: Leg) => 1 - Math.abs(l.p - target) * 2 + l.p * 0.2 + jitter();
+  strict.sort((x, y) => score(y) - score(x)); loose.sort((x, y) => score(y) - score(x));
+
+  const out: Leg[] = [];
+  const cnt = (f: (l: Leg) => boolean) => out.filter(f).length;
+  const ok = (l: Leg) => !out.some((o) => o.id === l.id) &&
+    cnt((o) => o.fixtureId === l.fixtureId) < opts.perMatch &&
+    !out.some((o) => o.fixtureId === l.fixtureId && familyOf(o) === familyOf(l)) &&
+    cnt((o) => o.fixtureId === l.fixtureId && groupOf(o) === groupOf(l)) < (GROUP_MAX[groupOf(l)] ?? 1) &&
+    !out.some((o) => conflicts(o, l));
+  const take = (l: Leg | undefined) => { if (l && out.length < opts.n && ok(l)) { out.push(l); return true; } return false; };
+
+  // 0) jugadores pedidos: siempre entran
   for (const name of opts.players || []) {
-    if (out.length >= opts.n) break;
-    const mine = all.filter((l) => l.player === name && !opts.exclude.has(l.id) && !out.some((o) => o.id === l.id))
+    const mine = usable.concat(all.filter((l) => l.player === name && !opts.exclude.has(l.id))).filter((l) => l.player === name)
       .sort((x, y) => Math.abs(x.p - target) - Math.abs(y.p - target));
-    const extra = opts.seed > 1 && mine.length > 1 ? mine[Math.floor(rnd() * Math.min(3, mine.length))] : mine[0];
-    if (extra) { out.push(extra); perMatch.set(extra.fixtureId, (perMatch.get(extra.fixtureId) || 0) + 1); perType.set('jugador', (perType.get('jugador') || 0) + 1); }
+    take(opts.seed > 1 && mine.length > 1 ? mine[Math.floor(rnd() * Math.min(3, mine.length))] : mine[0]);
   }
-  // 1.º cubrir cada tipo pedido; 2.º rellenar con lo mejor repartiendo tipos
-  for (const t of opts.types) { if (out.length >= opts.n) break; const l = pool.find((x) => x.type === t && ok(x)); if (l) take(l); }
-  while (out.length < opts.n) {
-    const cands = pool.filter((x) => !out.includes(x) && ok(x));
-    if (!cands.length) break;
-    cands.sort((x, y) => (perType.get(x.type) || 0) - (perType.get(y.type) || 0) || score(y) - score(x));
-    take(cands[0]);
-  }
-  return out;
+  // 1) cubrir cada partido (si caben): su mejor selección, de la banda o la más cercana
+  const fixtures = [...new Set(usable.map((l) => l.fixtureId))];
+  const bestOf = (fid: string, list: Leg[]) => list.find((l) => l.fixtureId === fid && ok(l));
+  fixtures.sort((a, b) => { const sa = strict.find((l) => l.fixtureId === a), sb = strict.find((l) => l.fixtureId === b); return (sb ? score(sb) : -1) - (sa ? score(sa) : -1); });
+  for (const fid of fixtures) { if (out.length >= opts.n) break; if (!out.some((o) => o.fixtureId === fid)) take(bestOf(fid, strict) || bestOf(fid, loose)); }
+  // 2) repartir: primero el partido con menos selecciones, luego el tipo menos usado, luego la mejor nota
+  const fill = (list: Leg[]) => {
+    while (out.length < opts.n) {
+      const c = list.filter(ok);
+      if (!c.length) return;
+      c.sort((x, y) => cnt((o) => o.fixtureId === x.fixtureId) - cnt((o) => o.fixtureId === y.fixtureId)
+        || cnt((o) => o.type === x.type) - cnt((o) => o.type === y.type) || score(y) - score(x));
+      take(c[0]);
+    }
+  };
+  fill(strict);
+  // 3) si faltan, completar con lo más cercano al nivel aunque se salga un poco de la banda
+  fill(loose);
+  // orden: por partido y por probabilidad
+  const order = new Map(fixtures.map((f, i) => [f, i]));
+  return out.sort((a, b) => (order.get(a.fixtureId)! - order.get(b.fixtureId)!) || b.p - a.p);
 }
 
 export const comboProb = (legs: Leg[]) => legs.reduce((s, l) => s * l.p, 1);

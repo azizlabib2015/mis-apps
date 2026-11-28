@@ -1055,3 +1055,17 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .cb-target b { color: var(--lime); }
 .cb-target svg { color: var(--muted); }
 .ask-small { margin: 0; font-size: 12.5px; line-height: 1.45; }
+
+/* ===== Combinada agrupada por partido ===== */
+.cb-groups { display: grid; gap: 10px; }
+.cb-group { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.1); }
+.cb-ghead { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 10px 12px; background: var(--panel2); color: var(--text); text-decoration: none; }
+.cb-gtime { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--lime); }
+.cb-gteams { display: grid; min-width: 0; }
+.cb-gteams b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-gteams small { color: var(--muted); font-size: 12px; }
+.cb-gp { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cb-group .cb-legs { padding: 0 12px; }
+.cb-leg.weak .cb-leg-p b { color: var(--amber); }
+.cb-nodata { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,159,67,.08); color: #ffc58a; font-size: 13px; }
+.cb-mchip { background: rgba(92,200,255,.12); border-color: rgba(92,200,255,.45); max-width: 100%; }

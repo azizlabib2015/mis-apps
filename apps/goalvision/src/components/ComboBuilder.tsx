@@ -14,11 +14,11 @@ type Props = {
   sp: URLSearchParams; set: (k: string, v: string | null) => void; setMany: (o: Record<string, string | null>) => void;
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
   leagues: { id: number; name: string; country: string; n: number }[];
-  collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
+  noData?: Fixture[]; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [] }: Props) {
   const players = (sp.get('jug') || '').split('|').filter(Boolean);
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean);
   const [pq, setPq] = useState('');
@@ -93,11 +93,11 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
             </select>
           </label>
           <label className="pk-field">
-            <span className="pk-lbl">Partido</span>
-            <select className="cb-select" value={ptList.length > 1 ? '' : matchSel} onChange={(e) => { set('pt', e.target.value || null); setExclude(new Set()); }}>
-              <option value="">Todos ({candidates.length})</option>
-              {ptList.length > 1 && <option value="" disabled>{ptList.length} partidos elegidos</option>}
-              {candidates.map((f) => <option key={String(f.id)} value={String(f.id)}>{fmtTime(f.date)} · {f.home.name} - {f.away.name}</option>)}
+            <span className="pk-lbl">Partidos {ptList.length > 0 && <small className="muted">({ptList.length} elegidos)</small>}</span>
+            <select className="cb-select" value="" onChange={(e) => { const v = e.target.value; if (!v) return; set('pt', v === '*' ? null : [...ptList.filter((x) => x !== v), v].join(',')); setExclude(new Set()); }}>
+              <option value="">{ptList.length ? 'Añadir otro partido…' : `Todos (${candidates.length}) · añadir uno…`}</option>
+              {ptList.length > 0 && <option value="*">Volver a todos los partidos</option>}
+              {candidates.filter((f) => !ptList.includes(String(f.id))).map((f) => <option key={String(f.id)} value={String(f.id)}>{fmtTime(f.date)} · {f.home.name} - {f.away.name} ({f.league.name})</option>)}
             </select>
           </label>
           <div className="pk-field">
@@ -110,6 +110,11 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
             </form>
           </div>
         </div>
+        {ptList.length > 0 && (
+          <div className="cb-chips">
+            {ptList.map((id) => { const f = byId.get(id); return <button key={id} className="cb-pchip cb-mchip" onClick={() => set('pt', ptList.filter((x) => x !== id).join(',') || null)} aria-label="Quitar partido">{f ? `${fmtTime(f.date)} ${f.home.name} - ${f.away.name}` : id}<X size={14} /></button>; })}
+          </div>
+        )}
         {players.length > 0 && (
           <div className="cb-chips">
             {players.map((p) => <button key={p} className="cb-pchip" onClick={() => set('jug', players.filter((x) => x !== p).join('|') || null)} aria-label={`Quitar ${p}`}>{p}<X size={14} /></button>)}
@@ -159,29 +164,36 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
 
           {combo.length === 0 ? (
             pending > 0 ? <Skeleton h={140} /> : <Empty>No encuentro selecciones de esos mercados al nivel «{LEVELS.find((l) => l.id === level)!.label}». Añade mercados, baja el nivel o amplía la franja.</Empty>
-          ) : (
-            <ol className="cb-legs">
-              {combo.map((l) => {
-                const f = byId.get(l.fixtureId);
+          ) : (<>
+            <div className="cb-groups">
+              {[...new Set(combo.map((l) => l.fixtureId))].sort((a, b) => (byId.get(a)?.date || '').localeCompare(byId.get(b)?.date || '')).map((fid) => {
+                const f = byId.get(fid); const ls = combo.filter((l) => l.fixtureId === fid);
                 return (
-                  <li key={l.id} className="cb-leg">
-                    <div className="cb-leg-main">
-                      <span className="cb-tag">{MARKET_TYPES.find((m) => m.id === l.type)?.label}</span>
-                      <b>{l.label}</b>
-                      {f && <Link to={`/match/${f.id}`} className="cb-match">{fmtTime(f.date)} · {f.home.name} - {f.away.name}</Link>}
-                      {l.detail && <small className="muted">{l.detail}</small>}
-                      <label className="cb-odd">Tu cuota
-                        <input inputMode="decimal" placeholder={odd(l.p)} value={myOdds[l.id] || ''} onChange={(e) => setMyOdds((o) => ({ ...o, [l.id]: e.target.value }))} aria-label={`Cuota de tu casa para ${l.label}`} />
-                        {num(myOdds[l.id] || '') && <em className={num(myOdds[l.id])! * l.p > 1.02 ? 'v-up' : num(myOdds[l.id])! * l.p < 0.98 ? 'v-down' : ''}>{num(myOdds[l.id])! * l.p > 1.02 ? 'con valor' : num(myOdds[l.id])! * l.p < 0.98 ? 'paga poco' : 'justa'}</em>}
-                      </label>
-                    </div>
-                    <div className="cb-leg-p"><b>{pc(l.p)}</b><small>justa {odd(l.p)}</small></div>
-                    <button className="cb-x" aria-label={`Quitar ${l.label}`} onClick={() => setExclude((s) => new Set(s).add(l.id))}><X size={16} /></button>
-                  </li>
+                  <div key={fid} className="cb-group">
+                    {f && <Link to={`/match/${f.id}`} className="cb-ghead"><span className="cb-gtime">{fmtTime(f.date)}</span><span className="cb-gteams"><b>{f.home.name} - {f.away.name}</b><small>{f.league.name}</small></span><span className="cb-gp">{ls.length} · {pc(comboProb(ls))}</span></Link>}
+                    <ol className="cb-legs">
+                      {ls.map((l) => (
+                        <li key={l.id} className={`cb-leg ${combo.length > 2 && l.p === Math.min(...combo.map((x) => x.p)) && l.p < combo.reduce((a, x) => a + x.p, 0) / combo.length - 0.04 ? 'weak' : ''}`}>
+                          <div className="cb-leg-main">
+                            <span className="cb-tag">{MARKET_TYPES.find((m) => m.id === l.type)?.label}</span>
+                            <b>{l.label}</b>
+                            {l.detail && <small className="muted">{l.detail}</small>}
+                            <label className="cb-odd">Tu cuota
+                              <input inputMode="decimal" placeholder={odd(l.p)} value={myOdds[l.id] || ''} onChange={(e) => setMyOdds((o) => ({ ...o, [l.id]: e.target.value }))} aria-label={`Cuota de tu casa para ${l.label}`} />
+                              {num(myOdds[l.id] || '') && <em className={num(myOdds[l.id])! * l.p > 1.02 ? 'v-up' : num(myOdds[l.id])! * l.p < 0.98 ? 'v-down' : ''}>{num(myOdds[l.id])! * l.p > 1.02 ? 'con valor' : num(myOdds[l.id])! * l.p < 0.98 ? 'paga poco' : 'justa'}</em>}
+                            </label>
+                          </div>
+                          <div className="cb-leg-p"><b>{pc(l.p)}</b><small>justa {odd(l.p)}</small></div>
+                          <button className="cb-x" aria-label={`Quitar ${l.label}`} onClick={() => setExclude((s) => new Set(s).add(l.id))}><X size={16} /></button>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
                 );
               })}
-            </ol>
-          )}
+            </div>
+            {noData.length > 0 && <p className="cb-nodata">Sin datos suficientes para: {noData.map((f) => `${f.home.name} - ${f.away.name}`).join(', ')}. No entran en la combinada.</p>}
+          </>)}
           {short && combo.length > 0 && (
             <div className="cb-short">
               {byLimit
