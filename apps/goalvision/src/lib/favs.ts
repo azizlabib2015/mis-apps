@@ -40,3 +40,15 @@ export function useFavs() {
 
 /** Lectura directa (fuera de React), p. ej. para pedir los partidos de las ligas regionales favoritas. */
 export const favSnapshot = () => state;
+
+// ---- sincronización con el perfil ----
+export type FavData = State;
+export const exportFavs = (): FavData => ({ ...state });
+/** Sustituye todos los favoritos (al entrar o salir de un perfil). */
+export function importFavs(d: Partial<FavData> | null) {
+  const next: State = { players: d?.players ?? [], teams: d?.teams ?? [], leagues: d?.leagues ?? DEFAULT_LEAGUES, comps: d?.comps ?? [] };
+  (Object.keys(KEYS) as (keyof State)[]).forEach((k) => { try { localStorage.setItem(KEYS[k], JSON.stringify(next[k])); } catch { /* */ } });
+  state = next; subs.forEach((f) => f());
+}
+/** Avisa cuando cambian los favoritos. */
+export const onFavsChange = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };

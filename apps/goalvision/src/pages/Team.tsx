@@ -5,6 +5,7 @@ import { teamPage, type TeamPage } from '../lib/extra';
 import { useFavs } from '../lib/favs';
 import { Avatar, Card, Crest, Empty, FormPills, Skeleton, StatusBadge, fmtDate } from '../components/ui';
 import FavStar from '../components/FavStar';
+import { BarChart, SplitBar } from '../components/Charts';
 import type { Fixture } from '../api';
 
 export function FixtureRow({ f, teamId }: { f: Fixture; teamId?: number }) {
@@ -44,8 +45,9 @@ export default function Team() {
   return (
     <div className="page team-page">
       <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
-      <section className="pl-hero card">
-        <Crest team={{ name: t.name, logo: t.logo }} size={96} />
+      <section className="pl-hero card hero-xl">
+        <div className="hero-glow" />
+        <Crest team={{ name: t.name, logo: t.logo }} size={110} />
         <div className="pl-main">
           <h1>{t.name}</h1>
           <div className="pl-team">{compLink ? <Link to={compLink}>{t.league}</Link> : t.league}{t.place && <small className="muted"> · {t.place}</small>}{t.venue && <small className="muted"> · {t.venue}</small>}</div>
@@ -53,6 +55,27 @@ export default function Team() {
           <div className="pl-actions"><FavStar on={favs.hasTeam(favId)} onClick={() => favs.toggleTeam({ id: favId, name: t.name, logo: t.logo, league: t.league })} /></div>
         </div>
       </section>
+      {past.length > 1 && (() => {
+        const gf = (f: Fixture) => (f.home.id === tid ? f.goals.home! : f.goals.away!), ga = (f: Fixture) => (f.home.id === tid ? f.goals.away! : f.goals.home!);
+        const W = past.filter((f) => gf(f) > ga(f)).length, D = past.filter((f) => gf(f) === ga(f)).length, L = past.length - W - D;
+        const last = past.slice(0, 12).reverse();
+        return (
+          <div className="grid-2">
+            <Card title={`Temporada · ${past.length} partidos`}>
+              <SplitBar parts={[{ label: 'Victorias', value: W, color: 'var(--s1)' }, { label: 'Empates', value: D, color: 'var(--s-neutral)' }, { label: 'Derrotas', value: L, color: 'var(--s2)' }]} />
+              <div className="hero-stats team-kpis">
+                <div><b>{(past.reduce((a, f) => a + gf(f), 0) / past.length).toFixed(2)}</b><small>Goles a favor / partido</small></div>
+                <div><b>{(past.reduce((a, f) => a + ga(f), 0) / past.length).toFixed(2)}</b><small>Goles en contra / partido</small></div>
+                <div><b>{Math.round((past.filter((f) => gf(f) + ga(f) > 2.5).length / past.length) * 100)}%</b><small>Partidos con +2.5 goles</small></div>
+                <div><b>{Math.round((past.filter((f) => gf(f) > 0 && ga(f) > 0).length / past.length) * 100)}%</b><small>Marcan ambos</small></div>
+              </div>
+            </Card>
+            <Card title="Goles en los últimos partidos">
+              <BarChart labels={last.map((f) => (f.home.id === tid ? f.away.name : f.home.name).slice(0, 10))} series={[{ name: 'A favor', values: last.map(gf) }, { name: 'En contra', values: last.map(ga) }]} />
+            </Card>
+          </div>
+        );
+      })()}
       <div className="grid-2">
         <Card title="Próximos partidos" icon={<CalendarDays size={16} />}>{next.length ? next.slice(0, 5).map((f) => <FixtureRow key={String(f.id)} f={f} teamId={tid} />) : <Empty>Sin partidos programados.</Empty>}</Card>
         <Card title="Últimos resultados" icon={<CalendarDays size={16} />}>{past.length ? past.slice(0, 8).map((f) => <FixtureRow key={String(f.id)} f={f} teamId={tid} />) : <Empty>Sin resultados.</Empty>}</Card>

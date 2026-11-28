@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Activity, CalendarDays, ListFilter, ChevronLeft, ChevronRight, Flame, Radio, Search, Star, Trophy, Zap } from 'lucide-react';
+import { Activity, CalendarDays, ListFilter, ChevronLeft, ChevronRight, Flame, Radio, Star, Trophy, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { api, type Fixture } from '../api';
 import { useMeta } from '../App';
@@ -28,7 +28,7 @@ export default function Home() {
   const [league, setLeagueState] = useState<number | null>(() => Number(sp.get('liga')) || null);
   const setLeague = (l: number | null) => { setLeagueState(l); const n = new URLSearchParams(sp); if (l == null) n.delete('liga'); else n.set('liga', String(l)); setSp(n, { replace: true }); };
   useEffect(() => { const l = Number(sp.get('liga')) || null; setLeagueState(l); }, [sp]);
-  const [q, setQ] = useState('');
+  const q = ''; // la búsqueda está en la cabecera (buscador único)
   const [drawer, setDrawer] = useState(false);
   const favs = useFavs();
   const favLeagues = favs.leagues;
@@ -80,7 +80,6 @@ export default function Home() {
       {/* Sidebar de ligas */}
       {drawer && <div className="drawer-bg" onClick={() => setDrawer(false)} />}
       <aside className={`sidebar ${drawer ? 'open' : ''}`} onClick={(e) => (e.target as HTMLElement).closest('.side-item') && setDrawer(false)}>
-        <div className="side-search"><Search size={15} /><input placeholder="Equipo, liga o país…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <button className={`side-item ${league == null ? 'active' : ''}`} onClick={() => setLeague(null)}>
           <Trophy size={16} /><span>Todas las ligas</span><em>{fixtures?.length ?? '…'}</em>
         </button>

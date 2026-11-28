@@ -308,12 +308,20 @@ export async function match(id) {
   const H = fx.home.id, A = fx.away.id;
   const events = [];
   let prev = { h: 0, a: 0 };
-  for (const g of P.goals) { const team = g.h > prev.h ? H : A; prev = g; events.push({ minute: g.minute, extra: null, teamId: team, type: 'Goal', detail: /p\.?$|penalti/i.test(g.note) ? 'Penalty' : /p\.p|propia/i.test(g.note) ? 'Own Goal' : 'Normal Goal', player: { id: 0, name: g.name }, assist: null }); }
+  for (const g of P.goals) {
+    const team = g.h > prev.h ? H : A; prev = g;
+    const own = /propia/i.test(`${g.name} ${g.note}`) || /p\.p/i.test(g.note);
+    const name = clean(g.name.replace(/\s*(en propia( meta)?|de penalti)\s*/gi, ' ')) || (own ? 'Gol en propia' : '');
+    events.push({ minute: g.minute, extra: null, teamId: team, type: 'Goal', detail: own ? 'Own Goal' : /penal/i.test(`${g.name} ${g.note}`) || /p\.?$/i.test(g.note) ? 'Penalty' : 'Normal Goal', player: { id: 0, name }, assist: null });
+  }
   const lu = lineupPlayers(d);
   // minutos de tarjetas: secciones "TARJETAS EQUIPO" → "Min.NN"
   const amon = P.text.slice(Math.max(0, P.text.search(/Amonestaciones del Partido/i)));
   const minOf = (n) => { const i = amon.indexOf(n); const m = i >= 0 ? amon.slice(i, i + 200).match(/Min\.\s*(\d+)/) : null; return m ? +m[1] : 0; };
-  const cards = (names, team, red) => names.forEach((n) => events.push({ minute: minOf(n), extra: null, teamId: team, type: 'Card', detail: red ? 'Red Card' : 'Yellow Card', player: { id: 0, name: n }, assist: null }));
+  const cards = (names, team, red) => names.forEach((raw) => {
+    const m = raw.match(/\((?:[^)]*?)(\d+)'?\)/); const n = clean(raw.replace(/\s*\([^)]*\)/g, ''));
+    events.push({ minute: m ? +m[1] : minOf(n), extra: null, teamId: team, type: 'Card', detail: red ? 'Red Card' : 'Yellow Card', player: { id: 0, name: n }, assist: null });
+  });
   cards(P.yh, H, false); cards(P.ya, A, false); cards(P.rh, H, true); cards(P.ra, A, true);
   // cambios desde la línea de alineación: "Titular (Suplente 54')"
   P.lineupLines.forEach((l, i) => { for (const s of l.matchAll(/([^,(]+?)\s*\(([^)]+?)\s+(\d+)'\)/g)) events.push({ minute: +s[3], extra: null, teamId: i === 0 ? H : A, type: 'subst', detail: 'Substitution', player: { id: 0, name: clean(s[2]) }, assist: { id: 0, name: clean(s[1]).replace(/^y\s+/, '') } }); });

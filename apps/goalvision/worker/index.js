@@ -2,6 +2,7 @@
 // Así el móvil no tiene problemas de CORS y las fuentes reciben muy pocas peticiones aunque entren muchos amigos.
 // Plan gratis = 10 ms de CPU: aquí nunca se parsea JSON grande, solo se reenvían bytes y se hacen consultas pequeñas a D1.
 import { appEnabled, trackEvent, ensureSchema } from '../../../packages/db/index.js';
+import { authApi } from './auth.js';
 
 const UPSTREAM = { espn: 'https://site.api.espn.com', fd: 'https://www.football-data.co.uk', fm: 'https://www.fotmob.com/api/data', lp: 'https://www.lapreferente.com' };
 const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
@@ -99,6 +100,12 @@ export default {
     if (m && request.method === 'GET') return proxy(request, ctx, m[1], m[2]);
     const r = url.pathname.match(/^\/api\/ref\/(stats|league|missing|add)$/);
     if (r) return refApi(request, env, r[1]).catch((e) => json({ error: e.message }, 500));
+    const au = url.pathname.match(/^\/api\/(?:auth\/(register|login|logout)|(me))$/);
+    if (au) {
+      if (!env.DB) return new Response('Sin base de datos', { status: 503 });
+      await ensureSchema(env.DB);
+      return authApi(request, env, au[1] || au[2]).catch((e) => new Response(JSON.stringify({ error: e.message }), { status: 500 }));
+    }
     if (url.pathname === '/api/track' && request.method === 'POST') {
       const b = await request.json().catch(() => null); // leer el cuerpo ANTES de responder
       if (env.DB && b) ctx.waitUntil(trackEvent(env.DB, request, { ...b, app: 'goalvision' }).catch((e) => console.error('track', e.message)));

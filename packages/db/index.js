@@ -17,6 +17,13 @@ export const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_ref_id ON ref_matches(ref_id, date)`,
   `CREATE INDEX IF NOT EXISTS idx_ref_key ON ref_matches(ref_key, date)`,
   `CREATE INDEX IF NOT EXISTS idx_ref_league ON ref_matches(league)`,
+  // Perfiles de usuario (nombre + PIN) y sus sesiones; "data" guarda favoritos y preferencias en JSON
+  `CREATE TABLE IF NOT EXISTS users (
+     id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, pin_hash TEXT NOT NULL, salt TEXT NOT NULL,
+     avatar TEXT, data TEXT, fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL, last_seen INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
 ];
 
 export const DEFAULT_APPS = [

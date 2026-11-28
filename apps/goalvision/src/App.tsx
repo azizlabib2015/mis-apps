@@ -3,7 +3,7 @@ import { BrowserRouter as Router, Link, Route, Routes, useLocation } from 'react
 import { track } from './lib/track';
 
 function PageTracker() { const loc = useLocation(); useEffect(() => { if (!loc.pathname.startsWith('/match/') && !loc.pathname.startsWith('/jugador/')) track('view'); }, [loc.pathname]); return null; }
-import { Database, Radar } from 'lucide-react';
+import { Radar } from 'lucide-react';
 import TicketBar from './components/TicketBar';
 import { api, type Meta } from './api';
 import Home from './pages/Home';
@@ -14,6 +14,8 @@ import Competition from './pages/Competition';
 import Regional from './pages/Regional';
 import Favorites from './pages/Favorites';
 import UnifiedSearch from './components/UnifiedSearch';
+import Profile, { ProfileBadge } from './pages/Profile';
+import { refreshSession, useUser } from './lib/auth';
 
 const MetaCtx = createContext<Meta | null>(null);
 export const useMeta = () => useContext(MetaCtx);
@@ -33,11 +35,11 @@ export default function App() {
           <nav className="top-nav"><Link to="/">Partidos</Link><Link to="/regional">Regional</Link><Link to="/favoritos">Favoritos</Link></nav>
           <UnifiedSearch />
           <div className="top-right">
-            {meta && <span className={`mode ${meta.mode}`} title="Datos de ESPN, FotMob y football-data.co.uk"><Database size={13} />{{ demo: 'Modo demo', espn: 'Datos reales · ESPN + FotMob', live: 'Datos reales · API-Football' }[meta.mode]}{meta.quota?.remaining != null && <em>{meta.quota.remaining}/{meta.quota.limit}</em>}</span>}
             <span className="clock hide-m">{clock.toLocaleTimeString('es-ES')}</span>
+            <ProfileButton />
           </div>
         </header>
-        <nav className="mnav"><Link to="/">⚽ Partidos</Link><Link to="/regional">🇪🇸 Regional</Link><Link to="/favoritos">⭐ Favoritos</Link></nav>
+        <nav className="mnav"><Link to="/">⚽ Partidos</Link><Link to="/regional">🇪🇸 Regional</Link><Link to="/favoritos">⭐ Favoritos</Link><Link to="/perfil">👤 Perfil</Link></nav>
         <TicketBar />
         <PageTracker />
         <Routes>
@@ -48,8 +50,17 @@ export default function App() {
           <Route path="/competicion/:id" element={<Competition />} />
           <Route path="/regional" element={<Regional />} />
           <Route path="/favoritos" element={<Favorites />} />
+          <Route path="/perfil" element={<Profile />} />
         </Routes>
       </Router>
     </MetaCtx.Provider>
   );
+}
+
+/** Botón de perfil de la cabecera: icono del usuario o "Entrar". */
+function ProfileButton() {
+  const user = useUser();
+  useEffect(() => { refreshSession(); }, []);
+  return user ? <Link to="/perfil" className="prof-btn" title={`Perfil de ${user.name}`}><ProfileBadge avatar={user.avatar} name={user.name} size={30} /><span className="hide-m">{user.name}</span></Link>
+    : <Link to="/perfil" className="prof-btn login">Entrar</Link>;
 }

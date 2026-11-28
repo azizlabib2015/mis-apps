@@ -6,6 +6,7 @@ import { fairOdd, pct } from '../lib/model';
 import { useFavs } from '../lib/favs';
 import { Avatar, Card, Crest, Empty, Ring, Skeleton, fmtDate } from '../components/ui';
 import FavStar from '../components/FavStar';
+import { BarChart, LineChart, SplitBar } from '../components/Charts';
 import { track } from '../lib/track';
 
 type FmFull = PlayerProfile & { career: FmCareer[]; national: FmCareer[]; clubs: FmClub[] };
@@ -48,8 +49,9 @@ export default function Player() {
   return (
     <div className="page player-page">
       <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
-      <section className="pl-hero card">
-        <Avatar name={P.name} photo={P.photo} size={112} ring="var(--lime)" />
+      <section className="pl-hero card hero-xl">
+        <div className="hero-glow" />
+        <Avatar name={P.name} photo={P.photo} size={132} ring="var(--lime)" />
         <div className="pl-main">
           <h1>{P.name}{fm?.shirt != null && <small className="muted"> #{fm.shirt}</small>}</h1>
           {lp?.fullName && <div className="muted">{lp.fullName}</div>}
@@ -62,12 +64,22 @@ export default function Player() {
           {lp?.notes && <p className="muted md-note">{lp.notes}</p>}
           <div className="pl-actions"><FavStar on={favs.hasPlayer(favId)} onClick={() => favs.togglePlayer({ id: favId, name: P.name, photo: P.photo, team: P.team })} /></div>
         </div>
+        <HeroStats items={fm ? [
+          ['Partidos carrera', fm.career.reduce((a, c) => a + c.apps, 0)], ['Goles carrera', fm.career.reduce((a, c) => a + c.goals, 0)],
+          ['Asistencias', fm.career.reduce((a, c) => a + c.assists, 0)], ['Nota temporada', fm.season.rating ?? '—']]
+          : [['Temporadas', new Set(lp!.career.map((c) => c.season)).size], ['Partidos', lp!.career.reduce((a, c) => a + c.apps, 0)],
+            ['Goles', lp!.career.reduce((a, c) => a + c.goals, 0)], ['Minutos', lp!.career.reduce((a, c) => a + c.minutes, 0).toLocaleString('es-ES')]]} />
       </section>
       {fm ? <FmBody p={fm} /> : <LpBody p={lp!} />}
       <p className="muted md-note">{fm ? 'Datos de FotMob.' : 'Datos de La Preferente (fútbol modesto).'} +18 · Juega con responsabilidad.</p>
     </div>
   );
 }
+
+function HeroStats({ items }: { items: (string | number)[][] }) {
+  return <div className="hero-stats">{items.map(([l, v]) => <div key={String(l)}><b>{v}</b><small>{l}</small></div>)}</div>;
+}
+const shortSeason = (s: string) => s.replace(/^20(\d\d)\/20(\d\d)$/, '$1/$2');
 
 function FmBody({ p }: { p: FmFull }) {
   const s = p.season;
@@ -88,6 +100,13 @@ function FmBody({ p }: { p: FmFull }) {
         <Card title={<>Próximo partido {p.next?.opp && <small className="muted">· {p.next.home === false ? '@' : 'vs'} {p.next.opp}{p.next.date ? ` · ${fmtDate(p.next.date)}` : ''}</small>}</>}>
           <Props goals={base.g} assists={base.a} yellow={base.y} minutes={base.m} expMin={Math.min(90, avgMin)} note={`Ritmo ${s.minutes >= 270 ? 'de la temporada' : 'de los últimos partidos'}, ~${Math.round(Math.min(90, avgMin))}' por partido. En los últimos ${Math.min(10, played.length)}: marcó en ${last('goals')}, asistió en ${last('assists')}, amarilla en ${last('yellow')}.`} />
         </Card>
+      </div>
+      <div className="grid-2">
+        {p.career.length > 1 && (() => { const c = [...p.career].reverse().slice(-12); return (
+          <Card title="Goles y asistencias por temporada"><BarChart labels={c.map((x) => shortSeason(x.season))} series={[{ name: 'Goles', values: c.map((x) => x.goals) }, { name: 'Asistencias', values: c.map((x) => x.assists) }]} /></Card>); })()}
+        {played.filter((r) => r.rating != null).length > 2 && (() => { const r = played.filter((x) => x.rating != null).slice(0, 15).reverse(); return (
+          <Card title="Nota por partido"><LineChart name="Nota" labels={r.map((x) => new Date(x.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }))} values={r.map((x) => x.rating)} refLine={7}
+            sub={r.map((x) => `${x.isHome ? 'vs' : '@'} ${x.opp} ${x.gf}-${x.ga}${x.goals ? ` · ${x.goals} gol` : ''}${x.assists ? ` · ${x.assists} asist.` : ''}`)} /></Card>); })()}
       </div>
       {p.career.length > 0 && (
         <Card title={<>Carrera profesional <small className="muted">· {fmtN(totals.apps)} partidos · {totals.goals} goles · {totals.assists} asistencias</small></>} icon={<History size={16} />}>
@@ -158,6 +177,21 @@ function LpBody({ p }: { p: LpPlayer }) {
           </Card>
         )}
       </div>
+      {p.career.length > 1 && (() => {
+        const bySeason = new Map<string, { minutes: number; goals: number; apps: number }>();
+        [...p.career].reverse().forEach((c) => { const x = bySeason.get(c.season) || { minutes: 0, goals: 0, apps: 0 }; x.minutes += c.minutes; x.goals += c.goals; x.apps += c.apps; bySeason.set(c.season, x); });
+        const L = [...bySeason.keys()].map(shortSeason), V = [...bySeason.values()];
+        const W = p.career.reduce((a, c) => a + c.won, 0), D = p.career.reduce((a, c) => a + c.drawn, 0), Lo = p.career.reduce((a, c) => a + c.lost, 0);
+        return (
+          <>
+            <div className="grid-2">
+              <Card title="Partidos jugados por temporada"><BarChart labels={L} series={[{ name: 'Partidos', values: V.map((x) => x.apps) }]} /></Card>
+              <Card title="Goles por temporada"><BarChart labels={L} series={[{ name: 'Goles', values: V.map((x) => x.goals) }]} /></Card>
+            </div>
+            {W + D + Lo > 0 && <Card title="Resultados de sus equipos en los partidos que jugó"><SplitBar parts={[{ label: 'Ganados', value: W, color: 'var(--s1)' }, { label: 'Empatados', value: D, color: 'var(--s-neutral)' }, { label: 'Perdidos', value: Lo, color: 'var(--s2)' }]} /></Card>}
+          </>
+        );
+      })()}
       <Card title={<>Carrera <small className="muted">· {seasons} temporadas · {fmtN(tot.apps)} partidos · {fmtN(tot.minutes)} min · {tot.goals} goles · {tot.yellow} 🟨 · {tot.red} 🟥</small></>} icon={<History size={16} />}>
         {p.career.length === 0 ? <Empty>Sin trayectoria registrada.</Empty> : (
           <div className="table-wrap">
