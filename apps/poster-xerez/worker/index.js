@@ -28,6 +28,19 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
+    if (url.pathname === '/api/diag') { // diagnóstico temporal: qué responde La Preferente al Worker
+      const out = {};
+      for (const path of ['C26702-1/x/calendario.html', 'E12717C26702-1/x']) {
+        try {
+          const r = await fetch(`${LP}/${path}`, { headers: { 'User-Agent': UA, Accept: 'text/html,application/json,*/*', Referer: `${LP}/`, 'Accept-Language': 'es-ES,es;q=0.9' } });
+          const t = await r.text();
+          out[path] = { status: r.status, type: r.headers.get('content-type'), server: r.headers.get('server'), len: t.length, head: t.slice(0, 300).replace(/\s+/g, ' ') };
+        } catch (e) { out[path] = { error: e.message }; }
+      }
+      out.self = { lp: '/api/lp/E12717C26702-1/x' };
+      return new Response(JSON.stringify(out, null, 1), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+
     const lp = url.pathname.match(/^\/api\/lp\/(.+)$/);
     if (lp && request.method === 'GET') {
       const rest = lp[1] + url.search;
