@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Clock, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock, RefreshCw, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import { api, type Fixture } from '../api';
 import { buildMarkets } from '../lib/model';
 import { useFavs } from '../lib/favs';
@@ -13,6 +13,7 @@ const probs = new Map<string, P | null>(); // caché de la sesión
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
+const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(fc|cf|cd|ud|sd|rcd|club|deportivo|futbol|real)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 type PickKind = 'fav' | 'home' | 'away' | 'draw';
 
@@ -25,6 +26,8 @@ export default function Picks() {
   const pick = (sp.get('tipo') as PickKind) || 'fav';
   const onlyFav = sp.get('fav') === '1';
   const pending = sp.get('pend') !== '0';
+  const team = sp.get('eq') || '';
+  const myTeams = sp.get('mis') === '1';
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean).map(Number);
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v == null || v === '') n.delete(k); else n.set(k, v); setSp(n, { replace: true }); };
 
@@ -51,11 +54,16 @@ export default function Picks() {
     return [...m.values()].sort((a, b) => Number(favs.hasLeague(b.id)) - Number(favs.hasLeague(a.id)) || b.n - a.n);
   }, [inRange, favs]);
 
+  const teamQ = norm(team) || team.trim().toLowerCase();
+  const favTeamNames = favs.teams.map((t) => norm(t.name)).filter((t) => t.length > 2);
+  const teamNames = useMemo(() => [...new Set(inRange.flatMap((f) => [f.home.name, f.away.name]))].sort((a, b) => a.localeCompare(b, 'es')), [inRange]);
   const candidates = useMemo(() => inRange.filter((f) =>
     (!leagueSel.length || leagueSel.includes(f.league.id)) &&
     (!onlyFav || favs.hasLeague(f.league.id) || favs.matches.includes(f.id)) &&
-    (!pending || !f.status.finished)
-  ), [inRange, leagueSel.join(','), onlyFav, pending, favs]); // eslint-disable-line react-hooks/exhaustive-deps
+    (!pending || !f.status.finished) &&
+    (!teamQ || norm(f.home.name).includes(teamQ) || norm(f.away.name).includes(teamQ) || `${f.home.name} ${f.away.name}`.toLowerCase().includes(team.toLowerCase())) &&
+    (!myTeams || [f.home.name, f.away.name].some((n) => favTeamNames.some((t) => t && (norm(n) === t || norm(n).includes(t) || t.includes(norm(n))))))
+  ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // calcula probabilidades de los candidatos, 4 a la vez
   const todo = candidates.filter((f) => !probs.has(String(f.id)));
@@ -84,7 +92,8 @@ export default function Picks() {
     const prob = side === 'home' ? p.p1 : side === 'away' ? p.p2 : p.pX;
     return { f, p, sel: { side, prob } as { side: 'home' | 'away' | 'draw'; prob: number } };
   });
-  const shown = rows.filter((r) => r.sel && r.sel.prob * 100 >= min).sort((a, b) => b.sel!.prob - a.sel!.prob);
+  const byTeam = !!teamQ || myTeams;
+  const shown = rows.filter((r) => r.sel && (byTeam || r.sel.prob * 100 >= min)).sort((a, b) => b.sel!.prob - a.sel!.prob);
   const done = candidates.length - todo.length;
   const failed = rows.filter((r) => r.p === null).length;
 
@@ -94,7 +103,7 @@ export default function Picks() {
       <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
       <header className="lp-head">
         <h1>Pronósticos</h1>
-        <p className="muted">Elige día, horas y ligas. Te enseño quién es favorito para ganar y quién para perder, según el modelo de goles de cada partido.</p>
+        <p className="muted">Elige día, horas, ligas o equipo. Te enseño quién es favorito para ganar y quién para perder, según el modelo de goles de cada partido.</p>
       </header>
 
       <section className="pk-filters card">
@@ -110,6 +119,14 @@ export default function Picks() {
             <label>De<select value={from} onChange={(e) => { const v = Number(e.target.value); set('de', String(v)); if (v >= to) set('a', String(Math.min(24, v + 1))); }}>{HOURS.slice(0, 24).map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
             <label>a<select value={to} onChange={(e) => set('a', e.target.value)}>{HOURS.filter((h) => h > from).map((h) => <option key={h} value={h}>{h === 24 ? '23:59' : `${String(h).padStart(2, '0')}:00`}</option>)}</select></label>
             <div className="pk-quick">{[[12, 16], [14, 18], [16, 20], [18, 22], [20, 24], [0, 24]].map(([a, b]) => <button key={`${a}${b}`} className={from === a && to === b ? 'on' : ''} onClick={() => { const n = new URLSearchParams(sp); n.set('de', String(a)); n.set('a', String(b)); setSp(n, { replace: true }); }}>{a === 0 && b === 24 ? 'Todo el día' : `${a}–${b === 24 ? 24 : b}h`}</button>)}</div>
+          </div>
+        </div>
+        <div className="pk-field">
+          <span className="pk-lbl">Equipo</span>
+          <div className="pk-team">
+            <label className="lp-search pk-team-in"><Search size={17} /><input list="pk-teams" value={team} onChange={(e) => set('eq', e.target.value)} placeholder="Ej. Betis, Xerez…" aria-label="Filtrar por equipo" />{team && <button onClick={() => set('eq', null)} aria-label="Borrar equipo"><X size={16} /></button>}</label>
+            <datalist id="pk-teams">{teamNames.map((n) => <option key={n} value={n} />)}</datalist>
+            <button className={`chip ${myTeams ? 'on' : ''}`} onClick={() => set('mis', myTeams ? null : '1')} disabled={!favs.teams.length} title={favs.teams.length ? 'Solo partidos de tus equipos favoritos' : 'Añade equipos a favoritos desde su ficha'}><Star size={14} />Mis equipos{favs.teams.length ? ` (${favs.teams.length})` : ''}</button>
           </div>
         </div>
         <div className="pk-field">
@@ -139,15 +156,16 @@ export default function Picks() {
       </section>
 
       <div className="pk-status">
-        {fixtures && <span><b>{shown.length}</b> de {candidates.length} partidos cumplen el filtro</span>}
+        {fixtures && (byTeam ? <span><b>{shown.length}</b> {shown.length === 1 ? 'partido' : 'partidos'} de {myTeams && !teamQ ? 'tus equipos' : `«${team || 'tus equipos'}»`} <small className="muted">(se muestran todos, sin mínimo de probabilidad)</small></span> : <span><b>{shown.length}</b> de {candidates.length} partidos cumplen el filtro</span>)}
         {todo.length > 0 && <span className="muted"><RefreshCw size={13} className="spin" /> Calculando {done}/{candidates.length}…</span>}
         {failed > 0 && <span className="muted">{failed} sin datos suficientes</span>}
       </div>
 
       {err && <Empty>{err}</Empty>}
       {!fixtures && !err && [0, 1, 2].map((i) => <Skeleton key={i} h={110} />)}
-      {fixtures && candidates.length === 0 && <Empty>No hay partidos {pending ? 'sin empezar ' : ''}entre las {String(from).padStart(2, '0')}:00 y las {to === 24 ? '23:59' : `${String(to).padStart(2, '0')}:00`}. Prueba otra franja u otro día.</Empty>}
-      {fixtures && candidates.length > 0 && shown.length === 0 && !todo.length && <Empty>Ningún partido llega al {min}%. Baja la probabilidad mínima.</Empty>}
+      {fixtures && candidates.length === 0 && byTeam && <Empty>{team ? `«${team}»` : 'Tus equipos'} no {team ? 'juega' : 'juegan'} {pending ? 'sin empezar ' : ''}entre las {String(from).padStart(2, '0')}:00 y las {to === 24 ? '23:59' : `${String(to).padStart(2, '0')}:00`}. Prueba «Todo el día» u otro día.</Empty>}
+      {fixtures && candidates.length === 0 && !byTeam && <Empty>No hay partidos {pending ? 'sin empezar ' : ''}entre las {String(from).padStart(2, '0')}:00 y las {to === 24 ? '23:59' : `${String(to).padStart(2, '0')}:00`}. Prueba otra franja u otro día.</Empty>}
+      {fixtures && candidates.length > 0 && shown.length === 0 && !todo.length && !byTeam && <Empty>Ningún partido llega al {min}%. Baja la probabilidad mínima.</Empty>}
 
       <div className="pk-list">
         {shown.map(({ f, p, sel }) => <PickCard key={String(f.id)} f={f} p={p!} side={sel!.side} prob={sel!.prob} />)}

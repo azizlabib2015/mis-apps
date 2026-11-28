@@ -932,3 +932,13 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
   .pk-filters { padding: 14px; }
 }
 @media (max-width: 760px) { .pk-days { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; } .pk-days::-webkit-scrollbar { display: none; } }
+.pk-team { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pk-team-in { flex: 1 1 220px; margin: 0; min-height: 44px; }
+.pk-team .chip { min-height: 44px; }
+.pk-team .chip:disabled { opacity: .45; cursor: not-allowed; }
+.pk-filters { grid-template-columns: minmax(0, 1fr); }
+.pk-field { min-width: 0; }
+.pk-team-in input { min-width: 0; }
+.pk-team { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.pk-team-in { width: 100%; box-sizing: border-box; }
+@media (max-width: 480px) { .pk-team { grid-template-columns: minmax(0, 1fr); } .pk-team .chip { justify-self: start; } }
