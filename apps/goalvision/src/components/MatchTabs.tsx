@@ -358,7 +358,15 @@ export function LineupsTab({ m, a }: { m: MatchDetail; a: Analysis | null }) {
   const [lh, la] = [m.lineups.find((l) => l.teamId === f.home.id)!, m.lineups.find((l) => l.teamId === f.away.id)!];
   const stats = new Map<number, PlayerLine>(); m.players.forEach((t) => t.players.forEach((p) => stats.set(p.id, p)));
   const evBy = (id: number) => m.events.filter((e) => e.player?.id === id || (e.type === 'subst' && e.assist?.id === id));
-  const place = (l: typeof lh, home: boolean) => {
+  // Sin posiciones (fútbol regional, alineaciones probables): portero + 4-4-2 en el orden de la ficha
+  const autoGrid = (xi: LineupPlayer[]) => {
+    if (xi.some((p) => p.grid)) return xi;
+    const plan = [1, 4, 4, Math.max(0, xi.length - 9)];
+    let k = 0;
+    return xi.map((p) => { let row = 0, acc = 0; while (row < plan.length - 1 && k >= acc + plan[row]) { acc += plan[row]; row++; } const g = `${row + 1}:${k - acc + 1}`; k++; return { ...p, grid: g }; });
+  };
+  const place = (l0: typeof lh, home: boolean) => {
+    const l = { ...l0, startXI: autoGrid(l0.startXI) };
     const rows = new Map<number, LineupPlayer[]>();
     l.startXI.forEach((p) => { const [r] = (p.grid || '1:1').split(':').map(Number); if (!rows.has(r)) rows.set(r, []); rows.get(r)!.push(p); });
     const nRows = Math.max(...rows.keys());
