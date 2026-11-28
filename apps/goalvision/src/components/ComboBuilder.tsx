@@ -44,7 +44,9 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const pmRaw = sp.get('pm');
   const perMatch = matchSel || pmRaw === 'all' ? 10 : Math.max(1, Number(pmRaw || 1));
   const [exclude, setExclude] = useState<Set<string>>(new Set());
-  const [pinned, setPinned] = useState<string[]>([]);
+  // selecciones fijadas a mano: en la dirección (?fix=) para poder enviarlas desde otras vistas
+  const pinned = (sp.get('fix') || '').split('|').filter(Boolean);
+  const setPinned = (f: (p: string[]) => string[]) => set('fix', f(pinned).join('|') || null);
   const [openMk, setOpenMk] = useState<string | null>(null);
   const [mkCat, setMkCat] = useState<string>('');
   const [seed, setSeed] = useState(1);
