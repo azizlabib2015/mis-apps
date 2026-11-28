@@ -21,8 +21,11 @@ export type Markets = {
   corners: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[] } | null;
   cards: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[] } | null;
   fouls: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[]; home: { line: number; over: number }[]; away: { line: number; over: number }[] } | null;
+  shots: TeamLines | null; sot: TeamLines | null;
   live: boolean; minuteLeft: number; refCardsF?: number; refFoulsF?: number;
 };
+type Ln = { line: number; over: number }[];
+export type TeamLines = { expHome: number; expAway: number; total: number; lines: Ln; home: Ln; away: Ln };
 /** Ajustes externos: factor del árbitro sobre tarjetas y faltas (1 = neutro). */
 export type MarketOpts = { refCardsF?: number; refFoulsF?: number };
 
@@ -39,6 +42,7 @@ function recentRates(t: TeamProfile) {
     corners: avg(r.map((x) => x.corners)), cornersAg: avg(r.map((x) => x.cornersAgainst)),
     yellow: avg(r.map((x) => x.yellow)), oppYellow: avg(r.map((x) => x.oppYellow)),
     fouls: avg(r.map((x) => x.fouls)), foulsDrawn: avg(r.map((x) => x.foulsDrawn ?? null)),
+    shots: avg(r.map((x) => x.shots)), shotsAg: avg(r.map((x) => x.shotsAg ?? null)), sot: avg(r.map((x) => x.shotsOn)), sotAg: avg(r.map((x) => x.shotsOnAg ?? null)),
   };
 }
 
@@ -144,12 +148,25 @@ export function buildMarkets(a: Analysis, m?: MatchDetail, opts: MarketOpts = {}
     const ln = (base: number, cur: number, lines: number[]) => lines.map((line) => ({ line, over: line < cur ? 1 : over(line - cur, base * k) }));
     fouls = { expHome: eh, expAway: ea, total: curH + curA + (eh + ea) * k, lines: ln(eh + ea, curH + curA, [19.5, 21.5, 23.5, 25.5, 27.5]), home: ln(eh, curH, [9.5, 10.5, 11.5, 12.5, 13.5]), away: ln(ea, curA, [9.5, 10.5, 11.5, 12.5, 13.5]) };
   }
+  // Remates y tiros a puerta: lo que tira cada equipo mezclado con lo que concede el rival,
+  // corregido por los goles esperados del partido. Sólo antes del partido (en vivo no se recalcula).
+  const teamLines = (hFor: number | null, hAg: number | null, aFor: number | null, aAg: number | null, totL: number[], teamL: number[]): TeamLines | null => {
+    if (live || hFor == null || aFor == null) return null;
+    const gH = rh.gf != null && rh.gf > 0.2 ? Math.max(0.8, Math.min(1.25, lh / rh.gf)) : 1;
+    const gA = ra.gf != null && ra.gf > 0.2 ? Math.max(0.8, Math.min(1.25, la / ra.gf)) : 1;
+    const eh = blend(hFor, aAg, 0.6)! * (0.7 + 0.3 * gH), ea = blend(aFor, hAg, 0.6)! * (0.7 + 0.3 * gA);
+    // los tiros tienen más varianza que una Poisson: ensanchamos con una binomial negativa (r grande ≈ Poisson)
+    const nb = (line: number, mu: number) => { const r = 9, q = r / (r + mu); let c = 0, pk = q ** r; for (let k = 0; k <= Math.floor(line); k++) { c += pk; pk *= ((k + r) / (k + 1)) * (1 - q); } return Math.max(0, 1 - c); };
+    return { expHome: eh, expAway: ea, total: eh + ea, lines: totL.map((line) => ({ line, over: nb(line, eh + ea) })), home: teamL.map((line) => ({ line, over: nb(line, eh) })), away: teamL.map((line) => ({ line, over: nb(line, ea) })) };
+  };
+  const shots = teamLines(rh.shots, rh.shotsAg, ra.shots, ra.shotsAg, [19.5, 21.5, 23.5, 25.5, 27.5, 29.5], [7.5, 9.5, 11.5, 13.5, 15.5]);
+  const sot = teamLines(rh.sot, rh.sotAg, ra.sot, ra.sotAg, [5.5, 6.5, 7.5, 8.5, 9.5, 10.5], [2.5, 3.5, 4.5, 5.5, 6.5]);
   scores.sort((x, y) => y.p - x.p);
   return {
     lambdaHome: lh, lambdaAway: la, matrix: fin, p1, pX, p2, dc1X: p1 + pX, dc12: p1 + p2, dcX2: pX + p2,
     overs, btts, homeOver: [0.5, 1.5, 2.5].map((line) => ({ line, over: cum(hd, line) })), awayOver: [0.5, 1.5, 2.5].map((line) => ({ line, over: cum(ad, line) })),
     topScores: scores.slice(0, 9), cleanHome: csH, cleanAway: csA, ahHomeMinus1: ah1, ahAwayPlus1: ahA1, winToNilHome: wtnH, winToNilAway: wtnA,
-    corners, cards, fouls, live, minuteLeft, refCardsF: rcf, refFoulsF: rff,
+    corners, cards, fouls, shots, sot, live, minuteLeft, refCardsF: rcf, refFoulsF: rff,
   };
 }
 

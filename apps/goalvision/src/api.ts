@@ -31,7 +31,7 @@ export type Season = {
 };
 export type Recent = {
   fixture: Fixture; isHome: boolean; gf: number; ga: number; hasStats: boolean; corners: number | null; cornersAgainst: number | null;
-  yellow: number | null; red: number | null; oppYellow: number | null; shots: number | null; shotsOn: number | null; possession: number | null; fouls: number | null; foulsDrawn?: number | null; xg: number | null; referee?: string | null;
+  yellow: number | null; red: number | null; oppYellow: number | null; shots: number | null; shotsOn: number | null; shotsAg?: number | null; shotsOnAg?: number | null; possession: number | null; fouls: number | null; foulsDrawn?: number | null; xg: number | null; referee?: string | null;
 };
 export type SeasonResult = { date: string; isHome: boolean; opp: string; oppLogo: string | null; gf: number; ga: number };
 export type TeamProfile = { team: Team; season: Season | null; recent: Recent[]; results?: SeasonResult[] };

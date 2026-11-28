@@ -3,12 +3,14 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, Clock, RefreshCw, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import { api, type Fixture } from '../api';
 import { buildMarkets } from '../lib/model';
+import { legsFor, type Leg } from '../lib/combo';
+import ComboBuilder from '../components/ComboBuilder';
 import { useFavs } from '../lib/favs';
 import { Crest, Empty, Skeleton, fmtTime } from '../components/ui';
 import { Flag } from '../components/Icons';
 
 /** Pronósticos filtrados: día, franja horaria, ligas y probabilidad mínima → quién gana y quién pierde. */
-type P = { p1: number; pX: number; p2: number };
+type P = { p1: number; pX: number; p2: number; legs: Leg[] };
 const probs = new Map<string, P | null>(); // caché de la sesión
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
@@ -26,6 +28,8 @@ export default function Picks() {
   const pick = (sp.get('tipo') as PickKind) || 'fav';
   const onlyFav = sp.get('fav') === '1';
   const pending = sp.get('pend') !== '0';
+  const mode = sp.get('modo') === 'combi' ? 'combi' : 'win';
+  const matchSel = sp.get('pt') || '';
   const team = sp.get('eq') || '';
   const myTeams = sp.get('mis') === '1';
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean).map(Number);
@@ -61,9 +65,10 @@ export default function Picks() {
     (!leagueSel.length || leagueSel.includes(f.league.id)) &&
     (!onlyFav || favs.hasLeague(f.league.id) || favs.matches.includes(f.id)) &&
     (!pending || !f.status.finished) &&
+    (mode !== 'combi' || !matchSel || String(f.id) === matchSel) &&
     (!teamQ || norm(f.home.name).includes(teamQ) || norm(f.away.name).includes(teamQ) || `${f.home.name} ${f.away.name}`.toLowerCase().includes(team.toLowerCase())) &&
     (!myTeams || [f.home.name, f.away.name].some((n) => favTeamNames.some((t) => t && (norm(n) === t || norm(n).includes(t) || t.includes(norm(n))))))
-  ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|'), mode, matchSel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // calcula probabilidades de los candidatos, 4 a la vez
   const todo = candidates.filter((f) => !probs.has(String(f.id)));
@@ -76,7 +81,7 @@ export default function Picks() {
       while (alive && queue.length) {
         const f = queue.shift()!; const k = String(f.id);
         if (probs.has(k)) continue;
-        try { const a = await api.analysis(f.id); const mk = buildMarkets(a); probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2 }); }
+        try { const a = await api.analysis(f.id); const mk = buildMarkets(a); probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2, legs: legsFor(f, a, mk) }); }
         catch { probs.set(k, null); }
         if (alive) bump((x) => x + 1);
       }
@@ -103,8 +108,12 @@ export default function Picks() {
       <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
       <header className="lp-head">
         <h1>Pronósticos</h1>
-        <p className="muted">Elige día, horas, ligas o equipo. Te enseño quién es favorito para ganar y quién para perder, según el modelo de goles de cada partido.</p>
+        <p className="muted">Elige día, horas, ligas o equipo. Mira quién es favorito para ganar o arma una combinada de goles, córners, tarjetas, remates y tiros a puerta.</p>
       </header>
+      <div className="pk-tabs" role="tablist">
+        <button role="tab" aria-selected={mode === 'win'} className={mode === 'win' ? 'on' : ''} onClick={() => set('modo', null)}>Quién gana</button>
+        <button role="tab" aria-selected={mode === 'combi'} className={mode === 'combi' ? 'on' : ''} onClick={() => set('modo', 'combi')}>Combinada</button>
+      </div>
 
       <section className="pk-filters card">
         <div className="pk-field">
@@ -129,6 +138,7 @@ export default function Picks() {
             <button className={`chip ${myTeams ? 'on' : ''}`} onClick={() => set('mis', myTeams ? null : '1')} disabled={!favs.teams.length} title={favs.teams.length ? 'Solo partidos de tus equipos favoritos' : 'Añade equipos a favoritos desde su ficha'}><Star size={14} />Mis equipos{favs.teams.length ? ` (${favs.teams.length})` : ''}</button>
           </div>
         </div>
+        {mode === 'win' && <>
         <div className="pk-field">
           <span className="pk-lbl">Qué buscas</span>
           <div className="pk-seg">
@@ -139,6 +149,7 @@ export default function Picks() {
           <span className="pk-lbl">Probabilidad mínima <b>{min}%</b></span>
           <input type="range" min={30} max={90} step={5} value={min} onChange={(e) => set('min', e.target.value)} className="pk-range" aria-label="Probabilidad mínima" />
         </div>
+        </>}
         <div className="pk-field pk-row">
           <button className={`chip ${showLeagues || leagueSel.length ? 'on' : ''}`} onClick={() => setShowLeagues((v) => !v)}><SlidersHorizontal size={14} />Ligas{leagueSel.length ? ` (${leagueSel.length})` : ''}</button>
           <button className={`chip ${onlyFav ? 'on' : ''}`} onClick={() => set('fav', onlyFav ? null : '1')}>Solo mis favoritas</button>
@@ -155,6 +166,10 @@ export default function Picks() {
         )}
       </section>
 
+      {mode === 'combi' ? (
+        <ComboBuilder sp={sp} set={set} fixtures={fixtures} err={err} candidates={inRange.filter((f) => !pending || !f.status.finished)}
+          scoped={candidates} legs={candidates.flatMap((f) => probs.get(String(f.id))?.legs || [])} done={done} />
+      ) : (<>
       <div className="pk-status">
         {fixtures && (byTeam ? <span><b>{shown.length}</b> {shown.length === 1 ? 'partido' : 'partidos'} de {myTeams && !teamQ ? 'tus equipos' : `«${team || 'tus equipos'}»`} <small className="muted">(se muestran todos, sin mínimo de probabilidad)</small></span> : <span><b>{shown.length}</b> de {candidates.length} partidos cumplen el filtro</span>)}
         {todo.length > 0 && <span className="muted"><RefreshCw size={13} className="spin" /> Calculando {done}/{candidates.length}…</span>}
@@ -170,6 +185,7 @@ export default function Picks() {
       <div className="pk-list">
         {shown.map(({ f, p, sel }) => <PickCard key={String(f.id)} f={f} p={p!} side={sel!.side} prob={sel!.prob} />)}
       </div>
+      </>)}
       <p className="muted pk-note">Las probabilidades salen del modelo estadístico de la app (goles esperados de cada equipo). Son orientativas, no una garantía.</p>
     </div>
   );

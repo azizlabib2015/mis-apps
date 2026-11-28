@@ -376,7 +376,7 @@ async function teamProfile(t, kickoffTs, all, L, fmLeague, fdTeam) {
     }
     recent.push({ fixture: asFixture(x, L, fmLeague), isHome: home, gf: gf(x), ga: ga(x), hasStats: Object.keys(me).length > 0,
       corners: me['Corner Kicks'] ?? null, cornersAgainst: op['Corner Kicks'] ?? null, yellow: me['Yellow Cards'] ?? null, red: me['Red Cards'] ?? null, oppYellow: op['Yellow Cards'] ?? null,
-      shots: me['Total Shots'] ?? null, shotsOn: me['Shots on Goal'] ?? null, possession: me['Ball Possession'] ?? null, fouls: me.Fouls ?? null, foulsDrawn: op.Fouls ?? null, xg: me.expected_goals ?? null,
+      shots: me['Total Shots'] ?? null, shotsOn: me['Shots on Goal'] ?? null, shotsAg: op['Total Shots'] ?? null, shotsOnAg: op['Shots on Goal'] ?? null, possession: me['Ball Possession'] ?? null, fouls: me.Fouls ?? null, foulsDrawn: op.Fouls ?? null, xg: me.expected_goals ?? null,
       referee: md ? refereeOf(md)?.name || null : null });
   });
   const home = sched.filter(isH), away = sched.filter((x) => !isH(x));

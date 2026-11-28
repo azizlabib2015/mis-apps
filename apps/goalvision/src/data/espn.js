@@ -279,7 +279,7 @@ async function teamProfile(L, t, kickoffTs, fdTeam) {
     }
     recent.push({ fixture: f, isHome: isH(f), gf: gf(f), ga: ga(f), hasStats: !!bx.length,
       corners: me['Corner Kicks'] ?? null, cornersAgainst: op['Corner Kicks'] ?? null, yellow: me['Yellow Cards'] ?? null, red: me['Red Cards'] ?? null, oppYellow: op['Yellow Cards'] ?? null,
-      shots: me['Total Shots'] ?? null, shotsOn: me['Shots on Goal'] ?? null, possession: me['Ball Possession'] ?? null, fouls: me.Fouls ?? null, foulsDrawn: op.Fouls ?? null, xg: null });
+      shots: me['Total Shots'] ?? null, shotsOn: me['Shots on Goal'] ?? null, shotsAg: op['Total Shots'] ?? null, shotsOnAg: op['Shots on Goal'] ?? null, possession: me['Ball Possession'] ?? null, fouls: me.Fouls ?? null, foulsDrawn: op.Fouls ?? null, xg: null });
   });
   const home = sched.filter(isH), away = sched.filter((f) => !isH(f));
   const avg = (arr, fn) => (arr.length ? arr.reduce((s, f) => s + fn(f), 0) / arr.length : 0);
