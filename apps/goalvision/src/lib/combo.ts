@@ -112,3 +112,23 @@ export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; l
 }
 
 export const comboProb = (legs: Leg[]) => legs.reduce((s, l) => s * l.p, 1);
+
+/** Con cuota objetivo: prueba tamaños y niveles y se queda con la combinada cuya cuota justa se acerca más. */
+export function buildForOdds(all: Leg[], opts: { types: MarketType[]; perMatch: number; exclude: Set<string>; seed: number; players?: string[]; target: number; n?: number; level?: Level }): Leg[] {
+  const ns = opts.n ? [opts.n] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const lvls = opts.level ? [opts.level] : (['segura', 'equilibrada', 'atrevida'] as Level[]);
+  let best: { legs: Leg[]; err: number; p: number } | null = null;
+  for (const level of lvls) for (const n of ns) {
+    const legs = buildCombo(all, { ...opts, n, level });
+    if (!legs.length) continue;
+    const p = comboProb(legs), err = Math.abs(Math.log(1 / p) - Math.log(opts.target));
+    // a igualdad de cercanía, mejor menos selecciones (más probable)
+    if (!best || err < best.err - 0.02 || (Math.abs(err - best.err) <= 0.02 && legs.length < best.legs.length)) best = { legs, err, p };
+  }
+  // si con el límite por partido no se llega a la cuota, se permite repetir partido
+  if (best && opts.perMatch < 3 && 1 / best.p < opts.target * 0.75) {
+    const more: Leg[] = buildForOdds(all, { ...opts, perMatch: opts.perMatch + 1 });
+    if (more.length && Math.abs(Math.log(1 / comboProb(more)) - Math.log(opts.target)) < best.err) return more;
+  }
+  return best?.legs ?? [];
+}

@@ -3,6 +3,39 @@ import type { Fixture } from '../api';
 import { LEVELS, type Level, type MarketType } from './combo';
 
 export const nrm = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Arregla faltas típicas de escribir rápido o dictar por voz antes de interpretar. */
+export function fixTypos(raw: string) {
+  let t = ` ${nrm(raw).replace(/[¿?¡!.,;:()"']/g, ' ').replace(/\s+/g, ' ')} `;
+  const R: [RegExp, string][] = [
+    [/ (code|codes|coda|couta|cuta|quota|kuota|cota|cotas|cuotas|cuote) /g, ' cuota '],
+    [/ (compartidos?|con partido|compartid) /g, ' con partidos '],
+    [/ (premiere?|premie|premiers|primer league|premier lig|premierleague|la premier league) /g, ' premier '],
+    [/ (la liga|liga santander|liga ea sports) /g, ' laliga '],
+    [/ (bundes) /g, ' bundesliga '],
+    [/ (corneres|corne|cornes|korner|korners|corners?) /g, ' corners '],
+    [/ (tarjeta|targeta|targetas|amarilla|amarillas) /g, ' tarjetas '],
+    [/ (tiro|tiros) a porteria /g, ' tiros a puerta '], [/ disparos? a puerta /g, ' tiros a puerta '], [/ disparos? /g, ' remates '],
+    [/ over /g, ' mas de '], [/ under /g, ' menos de '],
+    [/ (selecion|seleciones|seleccion|elecciones|patas|eventos|picks?) /g, ' selecciones '],
+    [/ (combi|conbinada|combinado|combinacion) /g, ' combinada '],
+    [/ esta tarde /g, ' por la tarde '], [/ (esta noche|de noche) /g, ' por la noche '],
+  ];
+  // dos pasadas: así se corrigen también palabras seguidas
+  for (let k = 0; k < 2; k++) for (const [re, to] of R) t = t.replace(re, to);
+  const W: Record<string, number> = { uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, quince: 15, veinte: 20 };
+  t = t.replace(/ cuota (?:de |a |sobre |alrededor de |aproximada de )?(uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte) /g, (_, w: string) => ` cuota ${W[w]} `);
+  t = t.replace(/ x(\d+(?:[.,]\d+)?) /g, ' cuota $1 ');
+  return t;
+}
+/** Distancia de edición (para nombres mal escritos). */
+function lev(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+const near = (w: string, words: Set<string>) => words.has(w) || (w.length >= 5 && [...words].some((x) => x.length >= 4 && lev(w, x) <= (w.length >= 8 ? 2 : 1)));
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const NUM: Record<string, number> = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
 const num = (w: string) => (/^\d+$/.test(w) ? Number(w) : NUM[w]);
@@ -15,7 +48,7 @@ export type Intent = {
 
 /** Parte general: día, horas, mercados, tamaño, riesgo. */
 export function parseIntent(raw: string, now = new Date()): Intent {
-  const t = ` ${nrm(raw).replace(/[¿?¡!.,;]/g, ' ').replace(/\s+/g, ' ')} `;
+  const t = fixTypos(raw);
   const out: Intent = { understood: [] };
   const say = (s: string) => out.understood.push(s);
 
@@ -70,13 +103,7 @@ export function parseIntent(raw: string, now = new Date()): Intent {
   if (/ (segura|seguro|segurisima|conservadora|tranquila|facil|bajo riesgo|poco riesgo)/.test(t)) out.level = 'segura';
   else if (/ (arriesgada|atrevida|loca|alto riesgo|mucho riesgo|cuota alta|que pague|pague mucho|bombazo)/.test(t)) out.level = 'atrevida';
   else if (/ (equilibrada|normal|media)/.test(t)) out.level = 'equilibrada';
-  if (out.odds && out.odds > 1) {
-    // con cuota objetivo: si no dicen cuántas, calculamos las selecciones a partir del nivel
-    const tgt = LEVELS.find((l) => l.id === (out.level || 'equilibrada'))!.target;
-    if (!out.n) out.n = Math.max(1, Math.min(10, Math.round(Math.log(out.odds) / Math.log(1 / tgt))));
-    if (!out.level) out.level = 'equilibrada';
-    say(`cuota ~${out.odds}${out.understood.some((u) => u.endsWith('selecciones')) ? '' : ` → ${out.n} selecciones`}`);
-  }
+  if (out.odds && out.odds > 1) say(`cuota ~${String(out.odds).replace('.', ',')}`); else out.odds = undefined;
   if (out.level) say(LEVELS.find((l) => l.id === out.level)!.label.toLowerCase());
   if (/ (mismo partido|un solo partido|un partido solo|del partido)/.test(t)) out.pm = 10;
   else if (/ (partidos distintos|distintos partidos|diferentes partidos|uno por partido|una por partido)/.test(t)) { out.pm = 1; say('una por partido'); }
@@ -94,23 +121,29 @@ const LEAGUE_ALIAS: [RegExp, RegExp][] = [
 ];
 
 /** Busca ligas, partido/equipo y jugadores mencionados entre los datos cargados. */
-export function resolveEntities(raw: string, fixtures: Fixture[], players: string[]) {
-  const t = ` ${nrm(raw).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
-  const words = new Set(tokens(raw));
+export function resolveEntities(raw: string, fixtures: Fixture[], players: string[], knownLeagues: { name: string; country: string }[] = []) {
+  const t = fixTypos(raw).replace(/[^a-z0-9 ]+/g, ' ');
+  const words = new Set(tokens(t));
   // Ligas
   const leagues = new Map<number, string>();
   for (const f of fixtures) {
     const ln = nrm(f.league.name);
     const alias = LEAGUE_ALIAS.some(([q, l]) => q.test(t) && l.test(ln));
     const country = Object.entries(COUNTRY).some(([w, c]) => t.includes(` ${w} `) && f.league.country === c && / (liga|primera|futbol|partidos) /.test(t) && !/ (segunda|tercera) /.test(t) ? /primera|laliga|premier|serie a|bundesliga|ligue 1|liga portugal|eredivisie|super lig|premiership|primeira/.test(ln) : false);
-    const byName = tokens(f.league.name).some((w) => words.has(w) && w.length >= 6);
+    const byName = tokens(f.league.name).some((w) => w.length >= 6 && near(w, words));
     if (alias || country || byName) leagues.set(f.league.id, f.league.name);
   }
   // Equipos → partidos
-  const teamHit = (name: string) => { const tk = tokens(name); return tk.length > 0 && tk.some((w) => words.has(w)); };
+  const teamHit = (name: string) => { const tk = tokens(name); return tk.length > 0 && tk.some((w) => near(w, words)); };
   const matches = fixtures.filter((f) => teamHit(f.home.name) || teamHit(f.away.name));
   const teams = [...new Set(matches.flatMap((f) => [f.home.name, f.away.name].filter(teamHit)))];
   // Jugadores: nombre completo o apellido distintivo
-  const found = players.filter((p) => { const tk = tokens(p); return tk.length > 0 && (t.includes(` ${nrm(p)} `) || tk.some((w) => w.length >= 4 && words.has(w) && players.filter((q) => tokens(q).includes(w)).length === 1)); });
-  return { leagues: [...leagues.keys()], leagueNames: [...new Set(leagues.values())], matches, teams, players: found };
+  const found = players.filter((p) => { const tk = tokens(p); return tk.length > 0 && (t.includes(` ${nrm(p)} `) || tk.some((w) => w.length >= 4 && near(w, words) && players.filter((q) => tokens(q).includes(w)).length === 1)); });
+  // Ligas nombradas que no tienen partidos en lo cargado
+  const missing = knownLeagues.filter((l) => {
+    const ln = nrm(l.name);
+    const named = LEAGUE_ALIAS.some(([q, re]) => q.test(t) && re.test(ln)) || tokens(l.name).some((w) => w.length >= 6 && near(w, words));
+    return named && ![...leagues.values()].some((n) => nrm(n) === ln);
+  }).map((l) => l.name);
+  return { leagues: [...leagues.keys()], leagueNames: [...new Set(leagues.values())], matches, teams, players: found, missing: [...new Set(missing)].slice(0, 3) };
 }

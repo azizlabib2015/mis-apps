@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Copy, Minus, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import type { Fixture } from '../api';
 import { getPref, setPref } from '../lib/auth';
-import { LEVELS, MARKET_TYPES, buildCombo, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
+import { LEVELS, MARKET_TYPES, buildCombo, buildForOdds, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
 import { Empty, Skeleton, fmtTime } from './ui';
 
 const DEFAULT_TYPES: MarketType[] = ['resultado', 'goles', 'corners', 'tarjetas', 'puerta'];
@@ -14,10 +14,11 @@ type Props = {
   sp: URLSearchParams; set: (k: string, v: string | null) => void; setMany: (o: Record<string, string | null>) => void;
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
   leagues: { id: number; name: string; country: string; n: number }[];
+  collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult }: Props) {
   const players = (sp.get('jug') || '').split('|').filter(Boolean);
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean);
   const [pq, setPq] = useState('');
@@ -47,8 +48,14 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const [copied, setCopied] = useState(false);
 
   const byId = useMemo(() => new Map((fixtures || []).map((f) => [String(f.id), f])), [fixtures]);
-  const combo = useMemo(() => (types.length ? buildCombo(legs, { types, n, level, perMatch, exclude, seed, players }) : []), [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const target = Number((sp.get('cuota') || '').replace(',', '.')) > 1 ? Number(sp.get('cuota')!.replace(',', '.')) : null;
+  const combo = useMemo(() => {
+    if (!types.length) return [];
+    if (target) return buildForOdds(legs, { types, perMatch, exclude, seed, players, target, n: sp.has('n') ? n : undefined, level: sp.has('nivel') ? level : undefined });
+    return buildCombo(legs, { types, n, level, perMatch, exclude, seed, players });
+  }, [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|'), target, sp.has('n'), sp.has('nivel')]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = comboProb(combo);
+  useEffect(() => { onResult?.({ count: combo.length, odd: total > 0 ? 1 / total : 0, p: total, pending: scoped.length - done > 0 }); }, [combo.length, total, scoped.length, done]); // eslint-disable-line react-hooks/exhaustive-deps
   // Simulador: importe + cuota real de tu casa en cada selección (si no la pones, se usa la justa)
   const [stake, setStakeS] = useState<string>(() => String(getPref<number>('stake') ?? 10));
   const [myOdds, setMyOdds] = useState<Record<string, string>>({});
@@ -75,7 +82,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
 
   return (
     <>
-      <section className="pk-filters card cb-opts">
+      {!collapsed && <section className="pk-filters card cb-opts">
         <div className="cb-filters">
           <label className="pk-field">
             <span className="pk-lbl">Liga</span>
@@ -114,10 +121,10 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
         </div>
         <div className="cb-row">
           <div className="pk-field">
-            <span className="pk-lbl">Selecciones <small className="muted">(máx. 10)</small></span>
+            <span className="pk-lbl">Selecciones <small className="muted">{target && !sp.has('n') ? '(automático por la cuota)' : '(máx. 10)'}</small></span>
             <div className="cb-step">
               <button aria-label="Menos selecciones" onClick={() => set('n', String(Math.max(1, n - 1)))} disabled={n <= 1}><Minus size={16} /></button>
-              <b>{n}</b>
+              <b>{target && !sp.has('n') ? combo.length || '–' : n}</b>
               <button aria-label="Más selecciones" onClick={() => set('n', String(Math.min(10, n + 1)))} disabled={n >= 10}><Plus size={16} /></button>
             </div>
           </div>
@@ -133,7 +140,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
           <div className="pk-seg">{LEVELS.map((l) => <button key={l.id} className={level === l.id ? 'on' : ''} onClick={() => set('nivel', l.id === 'equilibrada' ? null : l.id)} title={l.hint}>{l.label}</button>)}</div>
           <small className="muted">{LEVELS.find((l) => l.id === level)!.hint}</small>
         </div>
-      </section>
+      </section>}
 
       {err && <Empty>{err}</Empty>}
       {!fixtures && !err && <Skeleton h={260} />}
@@ -143,6 +150,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
           <header className="cb-head">
             <div>
               <h2>Tu combinada</h2>
+              {target && <button className="cb-target" onClick={() => set('cuota', null)} aria-label="Quitar cuota objetivo">Objetivo cuota {String(target).replace('.', ',')} {combo.length > 0 && <>→ <b>{odd(total).replace('.', ',')}</b></>}<X size={13} /></button>}
               <small className="muted">{pending > 0 ? <><RefreshCw size={12} className="spin" /> Analizando {done}/{scoped.length} partidos…</> : `${scoped.length} ${scoped.length === 1 ? 'partido analizado' : 'partidos analizados'}`}</small>
             </div>
             {combo.length > 0 && <div className="cb-total"><b>{pc(total, total < 0.1 ? 1 : 0)}</b><small>cuota justa {odd(total)}</small></div>}

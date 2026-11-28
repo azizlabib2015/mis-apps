@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Clock, Search, Send, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Clock, RefreshCw, Search, Send, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
+import { useMeta } from '../App';
 import { api, type Fixture } from '../api';
 import { buildMarkets } from '../lib/model';
 import { legsFor, type Leg } from '../lib/combo';
@@ -19,7 +20,7 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(fc|cf|cd|ud|sd|rcd|club|deportivo|futbol|real)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
-const EXAMPLES = ['Combinada segura de córners y tarjetas para hoy de 16 a 20', 'Tiros a puerta y remates del Betis', 'Cuota 5 con partidos de LaLiga esta noche', 'Triple arriesgada de goles y ambos marcan mañana por la tarde'];
+const EXAMPLES = ['Cuota 5 con partidos de la Premier hoy', 'Combinada segura de córners y tarjetas de 16 a 20', 'Tiros a puerta y remates del Betis', 'Triple arriesgada de goles y ambos marcan mañana por la tarde'];
 
 const PREF_KEYS = ['de', 'a', 'mk', 'n', 'nivel', 'pm', 'pend'] as const;
 
@@ -39,7 +40,7 @@ function PicksInner() {
   const [sp, setSp] = useSearchParams();
   const today = iso(new Date());
   const date = sp.get('date') || today;
-  const from = Number(sp.get('de') ?? 14), to = Number(sp.get('a') ?? 18);
+  const from = Number(sp.get('de') ?? 0), to = Number(sp.get('a') ?? 24);
   const onlyFav = sp.get('fav') === '1';
   const pending = sp.get('pend') !== '0';
   const matchSel = (sp.get('pt') || '').split(',').filter(Boolean);
@@ -115,33 +116,46 @@ function PicksInner() {
   const legs = candidates.flatMap((f) => probs.get(String(f.id))?.legs || []);
 
   // ---- Asistente: texto → filtros + combinada ----
+  // Cada petición empieza de cero: lo que no digas vuelve a su valor por defecto (todo el día, mercados habituales…)
+  const meta = useMeta();
   const [q, setQ] = useState('');
-  const [ask, setAsk] = useState<{ text: string; intent: Intent; stage: 'teams' | 'players' | 'done'; date: string; found: string[] } | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const [result, setResult] = useState<{ count: number; odd: number; p: number; pending: boolean } | null>(null);
+  type Ask = { text: string; intent: Intent; stage: 'teams' | 'players' | 'done'; date: string; found: string[]; warn: string[] };
+  const [ask, setAsk] = useState<Ask | null>(null);
   const submit = (text: string) => {
     const t = text.trim(); if (!t) return;
     const intent = parseIntent(t);
-    const d = intent.date || date;
+    const d = intent.date || today;
     setMany({
-      date: d === today ? null : d, de: intent.from != null ? String(intent.from) : sp.get('de'), a: intent.to != null ? String(intent.to) : sp.get('a'),
-      mk: intent.types ? intent.types.join(',') : sp.get('mk'), n: intent.n ? String(intent.n) : sp.get('n'), nivel: intent.level && intent.level !== 'equilibrada' ? intent.level : intent.level ? null : sp.get('nivel'),
-      pm: intent.pm && intent.pm > 1 ? String(Math.min(3, intent.pm)) : intent.pm === 1 ? null : sp.get('pm'),
-      eq: null, pt: null, ligas: null, jug: null, mis: null, fav: null,
+      date: d === today ? null : d,
+      de: intent.from != null ? String(intent.from) : null, a: intent.to != null ? String(intent.to) : null,
+      mk: intent.types ? intent.types.join(',') : null,
+      n: intent.n ? String(intent.n) : null,
+      nivel: intent.level ? (intent.level === 'equilibrada' && !intent.odds ? null : intent.level) : null,
+      cuota: intent.odds ? String(intent.odds) : null,
+      pm: intent.pm && intent.pm > 1 ? 'all' : null,
+      eq: null, pt: null, ligas: null, jug: null, mis: null, fav: null, pend: null,
     });
-    setAsk({ text: t, intent, stage: 'teams', date: d, found: [] });
+    setResult(null); setShowFilters(false);
+    setAsk({ text: t, intent, stage: 'teams', date: d, found: [], warn: [] });
   };
-  // 2.º paso: con los partidos del día ya cargados, buscamos ligas y equipos nombrados
+  // 2.º paso: con los partidos del día cargados, buscamos ligas y equipos nombrados
   useEffect(() => {
     if (!ask || ask.stage !== 'teams' || !fixtures || date !== ask.date) return;
-    const r = resolveEntities(ask.text, inRange, []);
-    const found: string[] = [];
+    if ((ask.intent.from ?? 0) !== from || (ask.intent.to ?? 24) !== to) return; // espera a que se apliquen las horas
+    const r = resolveEntities(ask.text, inRange, [], meta?.leagues || []);
+    const found: string[] = [], warn: string[] = [];
     const upd: Record<string, string | null> = {};
     if (r.leagues.length) { upd.ligas = r.leagues.join(','); found.push(...r.leagueNames); }
     const ms = r.matches.filter((f) => !r.leagues.length || r.leagues.includes(f.league.id));
-    if (ms.length) { upd.pt = ms.map((f) => String(f.id)).join(','); found.push(...ms.map((f) => `${f.home.name} - ${f.away.name}`)); }
-    else if (r.teams.length) found.push(...r.teams.map((t) => `${t} (no juega en esa franja)`));
+    if (ms.length) { upd.pt = ms.map((f) => String(f.id)).join(','); found.push(...ms.map((f) => `${f.home.name} - ${f.away.name}`)); if (ms.length === 1 && !ask.intent.pm) upd.pm = 'all'; }
+    else if (r.teams.length) warn.push(`${r.teams.join(', ')}: no juega${r.teams.length > 1 ? 'n' : ''} en ese día u horario.`);
+    const missing = r.missing.filter((m) => !r.leagueNames.includes(m));
+    if (missing.length && !r.leagues.length) warn.push(`${missing[0]}: no tiene partidos ${ask.intent.from != null ? 'en esa franja' : 'ese día'}. Uso todas las ligas.`);
     if (Object.keys(upd).length) setMany(upd);
-    setAsk({ ...ask, stage: 'players', found });
-  }, [ask, fixtures, date, inRange]); // eslint-disable-line react-hooks/exhaustive-deps
+    setAsk({ ...ask, stage: 'players', found, warn });
+  }, [ask, fixtures, date, inRange, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   // 3.er paso: cuando están analizados los partidos, buscamos jugadores nombrados
   useEffect(() => {
     if (!ask || ask.stage !== 'players' || !fixtures || todo.length) return;
@@ -150,7 +164,22 @@ function PicksInner() {
     if (r.players.length) set('jug', r.players.join('|'));
     setAsk({ ...ask, stage: 'done', found: [...ask.found, ...r.players] });
   }, [ask, fixtures, todo.length, legs.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const summary = ask ? [...ask.intent.understood, ...(ask.intent.types ? [ask.intent.types.map((t) => MARKET_TYPES.find((m) => m.id === t)!.label.toLowerCase()).join(', ')] : []), ...ask.found] : [];
+  // al terminar, baja a la combinada
+  useEffect(() => { if (ask?.stage === 'done') setTimeout(() => document.querySelector('.cb-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }, [ask?.stage]);
+  const summary = ask ? [
+    ...ask.intent.understood,
+    ...(ask.intent.date ? [] : ['hoy']),
+    ...(ask.intent.from == null ? ['todo el día'] : []),
+    ask.intent.types ? ask.intent.types.map((t) => MARKET_TYPES.find((m) => m.id === t)!.label.toLowerCase()).join(', ') : 'mercados habituales',
+    ...ask.found,
+  ] : [];
+  const fmtOdd = (x: number) => x.toFixed(2).replace('.', ',');
+  const filterLine = [
+    date === today ? 'Hoy' : new Date(`${date}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' }),
+    from === 0 && to === 24 ? 'todo el día' : `${String(from).padStart(2, '0')}:00–${to === 24 ? '23:59' : `${String(to).padStart(2, '0')}:00`}`,
+    leagueSel.length ? `${leagueSel.length} liga${leagueSel.length > 1 ? 's' : ''}` : 'todas las ligas',
+    team ? `equipo: ${team}` : '', sp.get('cuota') ? `cuota ~${sp.get('cuota')}` : `${sp.get('n') || 4} selecciones`,
+  ].filter(Boolean).join(' · ');
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 1));
   return (
@@ -171,15 +200,24 @@ function PicksInner() {
         {ask ? (
           <div className="ask-reply">
             <p className="ask-you">«{ask.text}»</p>
-            {summary.length ? <div className="ask-chips">{summary.map((x, i) => <span key={i}>{x}</span>)}</div> : <p className="muted">No he reconocido día, horas, mercados ni equipos en ese texto. Prueba con algo como los ejemplos de abajo.</p>}
-            <small className="muted">{ask.stage === 'done' ? 'Combinada lista abajo. Puedes retocar cualquier filtro.' : ask.stage === 'players' && ask.text ? 'Analizando partidos…' : 'Buscando partidos…'}</small>
+            <div className="ask-chips">{summary.map((x, i) => <span key={i}>{x}</span>)}</div>
+            {ask.warn.map((w) => <p key={w} className="ask-warn">{w}</p>)}
+            <p className="ask-done">
+              {ask.stage !== 'done' || result?.pending ? <><RefreshCw size={14} className="spin" /> {ask.stage === 'teams' ? 'Buscando partidos…' : 'Analizando partidos…'}</>
+                : result && result.count > 0 ? <><Check size={15} /> Te he armado <b>{result.count} {result.count === 1 ? 'selección' : 'selecciones'}</b> · cuota justa <b>{fmtOdd(result.odd)}</b> · {Math.round(result.p * 100)}% de acertar. Está abajo.</>
+                : <>No he podido armar una combinada con eso. Prueba con otro día, más horas u otros mercados.</>}
+            </p>
+            <button className="link ask-new" onClick={() => { setAsk(null); setQ(''); }}>Ver ejemplos</button>
           </div>
         ) : (
           <div className="ask-ex">{EXAMPLES.map((e) => <button key={e} onClick={() => { setQ(e); submit(e); }}>{e}</button>)}</div>
         )}
       </section>
 
-      <section className="pk-filters card">
+      <button className={`pk-toggle ${showFilters ? 'open' : ''}`} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
+        <SlidersHorizontal size={16} /><span><b>Ajustar a mano</b><small>{filterLine}</small></span><ChevronDown size={18} />
+      </button>
+      {showFilters && <section className="pk-filters card">
         <div className="pk-field">
           <span className="pk-lbl">Día</span>
           <div className="pk-seg pk-days">
@@ -216,9 +254,9 @@ function PicksInner() {
             })}
           </div>
         )}
-      </section>
+      </section>}
 
-      <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues}
+      <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues} collapsed={!showFilters} onResult={setResult}
         scoped={candidates} legs={legs} done={done} />
       <p className="muted pk-note">Las probabilidades salen del modelo estadístico de la app. Son orientativas, no una garantía.</p>
     </div>
