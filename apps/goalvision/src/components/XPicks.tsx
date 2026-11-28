@@ -45,11 +45,13 @@ export default function XPicks({ fixtures, legs, pending, focus, useIt }: Props)
   // Propuesta: se quedan las selecciones buenas del tuit y se cambian las flojas por otras del mismo partido
   const proposal = useMemo(() => {
     if (!found.length || pending) return [];
-    const keep = found.filter((i) => { const v = verdict(i.leg!.p, i.odd); return v.tone !== 'bad'; }).map((i) => i.leg!);
+    // se quedan las que tienen valor, y las justas solo si son bastante probables; el resto se cambia
+    const good = (i: TweetItem) => { const v = verdict(i.leg!.p, i.odd); return v.tone === 'ok' || (v.tone === 'mid' && i.leg!.p >= 0.62); };
+    const keep = found.filter(good).map((i) => i.leg!);
     const types = [...new Set(found.map((i) => i.leg!.type))] as MarketType[];
-    const scope = legs.filter((l) => fxIds.includes(l.fixtureId) && !found.some((i) => i.leg!.id === l.id && verdict(l.p, i.odd).tone === 'bad'));
+    const scope = legs.filter((l) => fxIds.includes(l.fixtureId) && !found.some((i) => i.leg!.id === l.id && !good(i)));
     const avg = found.reduce((s, i) => s + i.leg!.p, 0) / found.length;
-    return buildCombo(scope, { types: types.length ? types : ['resultado', 'goles', 'corners', 'tarjetas'], n: Math.max(found.length, 2), level: avg >= 0.74 ? 'segura' : avg >= 0.63 ? 'equilibrada' : 'atrevida', perMatch: 10, exclude: new Set(), seed: 1, forced: keep });
+    return buildCombo(scope, { types: types.length ? types : ['resultado', 'goles', 'corners', 'tarjetas'], n: Math.max(found.length, 2), level: avg >= 0.74 ? 'segura' : 'equilibrada', perMatch: 10, exclude: new Set(), seed: 1, forced: keep });
   }, [found.map((i) => i.leg!.id).join(','), pending, legs.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const q = fixtures.length ? 'combinada hoy apuesta' : 'apuesta del día';
