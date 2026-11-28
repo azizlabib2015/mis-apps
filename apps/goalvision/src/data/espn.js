@@ -338,7 +338,7 @@ export async function analysis(id) {
     const fx = await Promise.race([fmExtras(f).catch(() => null), new Promise((r) => setTimeout(() => r(null), 6000))]);
     const fmOf = (p, t) => (fx ? FMX.pickPlayer(t.id === f.home.id ? fx.home : fx.away, p.name, null) : null);
     const squad = (agg, t) => [...agg.values()].filter((p) => p.minutes >= 45).map((p) => { const m = fmOf(p, t); return { id: p.id, fmId: m?.id, name: p.name, photo: photos(m && FMX.img.player(m.id), headshot(p.id)), pos: p.pos, apps: p.apps, starts: p.starts, minutes: p.minutes,
-      goals: p.goals, assists: p.assists, shots: p.shots, shotsOn: p.shotsOn, foulsCommitted: p.foulsCommitted, foulsDrawn: p.foulsDrawn, yellow: p.yellow, red: p.red, teamId: t.id }; });
+      goals: p.goals, assists: p.assists, shots: p.shots, shotsOn: p.shotsOn, foulsCommitted: p.foulsCommitted, foulsDrawn: p.foulsDrawn, yellow: p.yellow, red: p.red, saves: p.saves || 0, teamId: t.id }; });
     return {
       fixtureId: id, home: { team: hp.team, season: hp.season, recent: hp.recent, results: hp.results }, away: { team: ap.team, season: ap.season, recent: ap.recent, results: ap.results },
       h2h: h2h.slice(0, 10), prediction: null, standings, injuries: [], book, squadStats: { home: squad(hp.playerAgg, f.home), away: squad(ap.playerAgg, f.away) },

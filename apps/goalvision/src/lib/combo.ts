@@ -2,10 +2,26 @@
 import type { Analysis, Fixture } from '../api';
 import { playerProps, type Markets } from './model';
 
-export type MarketType = 'resultado' | 'goles' | 'ambos' | 'corners' | 'tarjetas' | 'remates' | 'puerta' | 'jugador';
+// Poisson: P(X > line) y P(X ≥ k)
+const pOver = (line: number, lam: number) => { let c = 0, pk = Math.exp(-lam); for (let k = 0; k <= Math.floor(line); k++) { c += pk; pk *= lam / (k + 1); } return Math.max(0, 1 - c); };
+const pAtLeast = (k: number, lam: number) => pOver(k - 0.5, lam);
+/** P(A > B), P(A = B), P(A < B) con A, B Poisson independientes. */
+function pMore(la: number, lb: number) {
+  const pa: number[] = [], pb: number[] = []; let x = Math.exp(-la), y = Math.exp(-lb);
+  for (let k = 0; k <= 30; k++) { pa.push(x); pb.push(y); x *= la / (k + 1); y *= lb / (k + 1); }
+  let gt = 0, eq = 0; for (let i = 0; i <= 30; i++) for (let j = 0; j <= 30; j++) { const q = pa[i] * pb[j]; if (i > j) gt += q; else if (i === j) eq += q; }
+  return { a: gt, eq, b: Math.max(0, 1 - gt - eq) };
+}
+/** Parte de un tipo de evento que cae en la 1ª parte, según los minutos de la temporada (si los hay). */
+function firstHalfShare(buckets: Array<Record<string, { pct?: number | null } | undefined> | undefined>, fallback: number) {
+  const v = buckets.map((b) => (b ? ['0-15', '16-30', '31-45'].reduce((s, k) => s + (b[k]?.pct || 0), 0) / 100 : 0)).filter((x) => x > 0.15 && x < 0.85);
+  return v.length ? Math.max(0.3, Math.min(0.6, v.reduce((s, x) => s + x, 0) / v.length * 0.7 + fallback * 0.3)) : fallback;
+}
+
+export type MarketType = 'resultado' | 'goles' | 'ambos' | 'mitad' | 'corners' | 'tarjetas' | 'faltas' | 'remates' | 'puerta' | 'jugador';
 export const MARKET_TYPES: { id: MarketType; label: string }[] = [
-  { id: 'resultado', label: 'Resultado' }, { id: 'goles', label: 'Goles' }, { id: 'ambos', label: 'Ambos marcan' },
-  { id: 'corners', label: 'Córners' }, { id: 'tarjetas', label: 'Tarjetas' }, { id: 'remates', label: 'Remates' },
+  { id: 'resultado', label: 'Resultado' }, { id: 'goles', label: 'Goles' }, { id: 'ambos', label: 'Ambos marcan' }, { id: 'mitad', label: '1ª parte' },
+  { id: 'corners', label: 'Córners' }, { id: 'tarjetas', label: 'Tarjetas' }, { id: 'faltas', label: 'Faltas' }, { id: 'remates', label: 'Remates' },
   { id: 'puerta', label: 'Tiros a puerta' }, { id: 'jugador', label: 'Jugadores' },
 ];
 export type Leg = { id: string; fixtureId: string; type: MarketType; label: string; p: number; detail?: string; family?: string; player?: string };
@@ -51,6 +67,47 @@ export function legsFor(f: Fixture, a: Analysis, mk: Markets): Leg[] {
     L.push(...mk.sot.home.flatMap((l) => ou('th', 'tiros a puerta', l.line, l.over, 'puerta', fid, `${H}: `)));
     L.push(...mk.sot.away.flatMap((l) => ou('ta', 'tiros a puerta', l.line, l.over, 'puerta', fid, `${A}: `)));
   }
+  // ---- Mercados tipo «Crear apuesta» (Bet365) ----
+  const add = (l: Leg) => L.push(l);
+  const teamOU = (base: string, kind: string, who: string, lam: number, lines: number[], type: MarketType) => lines.forEach((line) => {
+    const o = pOver(line, lam);
+    add({ id: `${fid}:${base}:o${line}`, fixtureId: fid, type, label: `${who}Más de ${line} ${kind}`, p: o });
+    add({ id: `${fid}:${base}:u${line}`, fixtureId: fid, type, label: `${who}Menos de ${line} ${kind}`, p: 1 - o });
+  });
+  if (mk.corners && !mk.live) {
+    const { expHome: ch, expAway: ca } = mk.corners;
+    teamOU('ch', 'córners', `${H}: `, ch, [2.5, 3.5, 4.5, 5.5, 6.5], 'corners');
+    teamOU('ca', 'córners', `${A}: `, ca, [2.5, 3.5, 4.5, 5.5, 6.5], 'corners');
+    const m = pMore(ch, ca);
+    add({ id: `${fid}:cm:h`, family: 'cm', fixtureId: fid, type: 'corners', label: `Más córners: ${H}`, p: m.a, detail: `${ch.toFixed(1)} vs ${ca.toFixed(1)} esperados` });
+    add({ id: `${fid}:cm:a`, family: 'cm', fixtureId: fid, type: 'corners', label: `Más córners: ${A}`, p: m.b, detail: `${ca.toFixed(1)} vs ${ch.toFixed(1)} esperados` });
+    teamOU('c1', 'córners en la 1ª parte', '', (ch + ca) * 0.46, [2.5, 3.5, 4.5, 5.5], 'mitad');
+  }
+  if (mk.cards && !mk.live) {
+    const { expHome: kh, expAway: ka } = mk.cards;
+    teamOU('kh', 'tarjetas', `${H}: `, kh, [0.5, 1.5, 2.5, 3.5], 'tarjetas');
+    teamOU('ka', 'tarjetas', `${A}: `, ka, [0.5, 1.5, 2.5, 3.5], 'tarjetas');
+    const m = pMore(kh, ka);
+    add({ id: `${fid}:km:h`, family: 'km', fixtureId: fid, type: 'tarjetas', label: `Más tarjetas: ${H}`, p: m.a, detail: `${kh.toFixed(1)} vs ${ka.toFixed(1)} esperadas` });
+    add({ id: `${fid}:km:a`, family: 'km', fixtureId: fid, type: 'tarjetas', label: `Más tarjetas: ${A}`, p: m.b, detail: `${ka.toFixed(1)} vs ${kh.toFixed(1)} esperadas` });
+    const sh = firstHalfShare([a.home.season?.yellowMinute as never, a.away.season?.yellowMinute as never], 0.38);
+    teamOU('k1', 'tarjetas en la 1ª parte', '', (kh + ka) * sh, [0.5, 1.5, 2.5], 'mitad');
+  }
+  if (mk.fouls && !mk.live) {
+    mk.fouls.lines.forEach((l) => { add({ id: `${fid}:f:o${l.line}`, fixtureId: fid, type: 'faltas', label: `Más de ${l.line} faltas`, p: l.over }); add({ id: `${fid}:f:u${l.line}`, fixtureId: fid, type: 'faltas', label: `Menos de ${l.line} faltas`, p: 1 - l.over }); });
+    mk.fouls.home.forEach((l) => { add({ id: `${fid}:fh:o${l.line}`, fixtureId: fid, type: 'faltas', label: `${H}: más de ${l.line} faltas`, p: l.over }); add({ id: `${fid}:fh:u${l.line}`, fixtureId: fid, type: 'faltas', label: `${H}: menos de ${l.line} faltas`, p: 1 - l.over }); });
+    mk.fouls.away.forEach((l) => { add({ id: `${fid}:fa:o${l.line}`, fixtureId: fid, type: 'faltas', label: `${A}: más de ${l.line} faltas`, p: l.over }); add({ id: `${fid}:fa:u${l.line}`, fixtureId: fid, type: 'faltas', label: `${A}: menos de ${l.line} faltas`, p: 1 - l.over }); });
+  }
+  if (!mk.live) {
+    // Goles por partes: reparto de goles por minuto de la temporada (≈44% en la 1ª parte)
+    const gsh = firstHalfShare([a.home.season?.goalsForMinute as never, a.away.season?.goalsForMinute as never, a.home.season?.goalsAgainstMinute as never, a.away.season?.goalsAgainstMinute as never], 0.44);
+    const lam = mk.lambdaHome + mk.lambdaAway, l1 = lam * gsh, l2 = lam * (1 - gsh);
+    teamOU('g1', 'goles en la 1ª parte', '', l1, [0.5, 1.5], 'mitad');
+    add({ id: `${fid}:gb:y`, family: 'gb', fixtureId: fid, type: 'mitad', label: 'Gol en las dos partes', p: (1 - Math.exp(-l1)) * (1 - Math.exp(-l2)) });
+    add({ id: `${fid}:g2:o1.5`, family: 'g2', fixtureId: fid, type: 'mitad', label: 'Más de 1.5 goles en la 2ª parte', p: pOver(1.5, l2) });
+    add({ id: `${fid}:g2:o0.5`, family: 'g2', fixtureId: fid, type: 'mitad', label: 'Gol en la 2ª parte', p: pOver(0.5, l2) });
+  }
+
   // Jugadores titulares habituales: remata, tiro a puerta, tarjeta, marca
   const sq = a.squadStats;
   if (sq) {
@@ -61,9 +118,15 @@ export function legsFor(f: Fixture, a: Analysis, mk: Markets): Leg[] {
         const pp = playerProps(p, expMin, avgGf ? Math.max(0.7, Math.min(1.4, lam / avgGf)) : 1);
         if (!pp) continue;
         const pid = `${fid}:pl${p.id}`, nm = p.name, family = `pl${p.id}`, player = p.name;
-        const shots1 = 1 - Math.exp(-(p.shots / p.minutes) * expMin);
-        if (p.shots) L.push({ id: `${pid}:s`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: 1+ remate`, p: shots1, detail: `${(pp.shots90).toFixed(1)} remates/90'` });
-        if (p.shotsOn) L.push({ id: `${pid}:t`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: 1+ tiro a puerta`, p: pp.sotOver05, detail: `${pp.sot90.toFixed(1)} a puerta/90'` });
+        const rate = (x: number | undefined) => ((x || 0) / p.minutes) * expMin;
+        const P = (k: string, label: string, prob: number, detail: string) => L.push({ id: `${pid}:${k}`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: ${label}`, p: prob, detail });
+        if (p.shots) { const r = rate(p.shots), d = `${pp.shots90.toFixed(1)} remates/90'`; P('s', '1+ remate', pAtLeast(1, r), d); P('s2', '2+ remates', pAtLeast(2, r), d); P('s3', '3+ remates', pAtLeast(3, r), d); }
+        if (p.shotsOn) { const r = rate(p.shotsOn), d = `${pp.sot90.toFixed(1)} a puerta/90'`; P('t', '1+ tiro a puerta', pAtLeast(1, r), d); P('t2', '2+ tiros a puerta', pAtLeast(2, r), d); }
+        if (p.foulsCommitted) { const d = `${pp.fc90.toFixed(1)} faltas/90'`; P('fc', '1+ falta cometida', pp.commit1, d); P('fc2', '2+ faltas cometidas', pp.commit2, d); }
+        if (p.foulsDrawn) { const d = `${pp.fd90.toFixed(1)} faltas recibidas/90'`; P('fd', '1+ falta recibida', pp.drawn1, d); P('fd2', '2+ faltas recibidas', pp.drawn2, d); }
+        if (p.assists >= 2) P('a', 'da una asistencia', 1 - Math.exp(-rate(p.assists)), `${p.assists} asistencias en ${p.apps} partidos`);
+        if (p.goals + p.assists >= 3) P('ga', 'marca o asiste', 1 - Math.exp(-(-Math.log(Math.max(1e-6, 1 - pp.scorer)) + rate(p.assists))), `${p.goals} goles y ${p.assists} asistencias`);
+        if ((p.saves || 0) >= 6 && /goal|porter|gk|^g$/i.test(p.pos || '')) { const r = rate(p.saves), d = `${((p.saves || 0) / p.minutes * 90).toFixed(1)} paradas/90'`; P('sv2', '2+ paradas', pAtLeast(2, r), d); P('sv3', '3+ paradas', pAtLeast(3, r), d); P('sv4', '4+ paradas', pAtLeast(4, r), d); }
         if (p.yellow >= 2) L.push({ id: `${pid}:k`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: ve tarjeta`, p: pp.card, detail: `${p.yellow} amarillas en ${p.apps} partidos` });
         if (p.goals >= 2) L.push({ id: `${pid}:g`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: marca`, p: pp.scorer, detail: `${p.goals} goles en ${p.apps} partidos` });
       }
@@ -81,9 +144,13 @@ const groupOf = (l: Leg) => {
   if (f === 'btts' || f === 'g' || f === 'gh' || f === 'ga') return 'goles';
   if (f === 's' || f === 'sh' || f === 'sa') return 'remates';
   if (f === 't' || f === 'th' || f === 'ta') return 'puerta';
+  if (l.type === 'corners') return 'corners';
+  if (l.type === 'tarjetas') return 'tarjetas';
+  if (l.type === 'faltas') return 'faltas';
+  if (l.type === 'mitad') return 'mitad';
   return f;
 };
-const GROUP_MAX: Record<string, number> = { res: 1, goles: 2, remates: 2, puerta: 2 };
+const GROUP_MAX: Record<string, number> = { res: 1, goles: 2, remates: 2, puerta: 2, corners: 2, tarjetas: 2, faltas: 2, mitad: 2 };
 /** Dos selecciones del mismo partido que se contradicen (no pueden darse a la vez o casi nunca). */
 function conflicts(a: Leg, b: Leg) {
   if (a.fixtureId !== b.fixtureId) return false;
@@ -102,12 +169,25 @@ function conflicts(a: Leg, b: Leg) {
     if (ux && ux.line <= 0.5 && ((ux.who === 'gh' && y === '1') || (ux.who === 'ga' && y === '2'))) return true;
     // empate + «no hay empate»
     if (x === 'X' && y === '12') return true;
+    // goles en una parte por encima del total del partido
+    const half = (z: string) => { const m = z.match(/^(g1|g2):o(\d+(?:\.\d+)?)$/); return m ? Number(m[2]) : null; };
+    if (half(x) != null && uy && uy.who === 'g' && half(x)! >= uy.line - 0.5) return true;
+    // córners/tarjetas de la 1ª parte por encima del total
+    const ov = (z: string, f: string) => { const m = z.match(new RegExp(`^${f}:o(\\d+(?:\\.\\d+)?)$`)); return m ? Number(m[1]) : null; };
+    const un = (z: string, f: string) => { const m = z.match(new RegExp(`^${f}:u(\\d+(?:\\.\\d+)?)$`)); return m ? Number(m[1]) : null; };
+    if (ov(x, 'c1') != null && un(y, 'c') != null && ov(x, 'c1')! >= un(y, 'c')! - 1) return true;
+    if (ov(x, 'k1') != null && un(y, 'k') != null && ov(x, 'k1')! >= un(y, 'k')! - 1) return true;
+    // un equipo con más córners/tarjetas pero con «menos de» bajo para ese equipo
+    if (x === 'cm:h' && un(y, 'ch') != null && un(y, 'ch')! <= 3.5) return true;
+    if (x === 'cm:a' && un(y, 'ca') != null && un(y, 'ca')! <= 3.5) return true;
+    if (x === 'km:h' && un(y, 'kh') != null && un(y, 'kh')! <= 0.5) return true;
+    if (x === 'km:a' && un(y, 'ka') != null && un(y, 'ka')! <= 0.5) return true;
     return false;
   });
 }
 
 /** Arma la combinada de forma equilibrada: cubre cada partido, reparte tipos y evita selecciones incompatibles. */
-export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; level: Level; perMatch: number; exclude: Set<string>; seed: number; players?: string[] }): Leg[] {
+export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; level: Level; perMatch: number; exclude: Set<string>; seed: number; players?: string[]; forced?: Leg[] }): Leg[] {
   const target = LEVELS.find((l) => l.id === opts.level)!.target;
   const lo = target - 0.06, hi = Math.min(0.92, target + 0.1);
   let s = opts.seed || 1; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -129,15 +209,18 @@ export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; l
   strict.sort((x, y) => score(y) - score(x)); loose.sort((x, y) => score(y) - score(x));
 
   const out: Leg[] = [];
+  const forcedIds = new Set((opts.forced || []).map((l) => l.id));
   const cnt = (f: (l: Leg) => boolean) => out.filter(f).length;
   const ok = (l: Leg) => !out.some((o) => o.id === l.id) &&
-    cnt((o) => o.fixtureId === l.fixtureId) < opts.perMatch &&
+    cnt((o) => o.fixtureId === l.fixtureId && !forcedIds.has(o.id)) < opts.perMatch &&
     !out.some((o) => o.fixtureId === l.fixtureId && familyOf(o) === familyOf(l)) &&
     cnt((o) => o.fixtureId === l.fixtureId && groupOf(o) === groupOf(l)) < (GROUP_MAX[groupOf(l)] ?? 1) &&
     !out.some((o) => conflicts(o, l));
   const take = (l: Leg | undefined) => { if (l && out.length < opts.n && ok(l)) { out.push(l); return true; } return false; };
 
-  // 0) jugadores pedidos: siempre entran
+  // 0) selecciones fijadas a mano: entran siempre (no cuentan para el límite por partido ni para los grupos)
+  for (const l of opts.forced || []) if (!opts.exclude.has(l.id) && !out.some((o) => o.id === l.id || conflicts(o, l)) && out.length < Math.max(opts.n, (opts.forced || []).length)) out.push(l);
+  // 0b) jugadores pedidos: siempre entran
   for (const name of opts.players || []) {
     const mine = usable.concat(all.filter((l) => l.player === name && !opts.exclude.has(l.id))).filter((l) => l.player === name)
       .sort((x, y) => Math.abs(x.p - target) - Math.abs(y.p - target));
@@ -169,8 +252,9 @@ export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; l
 export const comboProb = (legs: Leg[]) => legs.reduce((s, l) => s * l.p, 1);
 
 /** Con cuota objetivo: prueba tamaños y niveles y se queda con la combinada cuya cuota justa se acerca más. */
-export function buildForOdds(all: Leg[], opts: { types: MarketType[]; perMatch: number; exclude: Set<string>; seed: number; players?: string[]; target: number; n?: number; level?: Level }): Leg[] {
-  const ns = opts.n ? [opts.n] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export function buildForOdds(all: Leg[], opts: { types: MarketType[]; perMatch: number; exclude: Set<string>; seed: number; players?: string[]; forced?: Leg[]; target: number; n?: number; level?: Level }): Leg[] {
+  const nf = (opts.forced || []).length;
+  const ns = opts.n ? [Math.max(opts.n, nf)] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((k) => k >= nf);
   const lvls = opts.level ? [opts.level] : (['segura', 'equilibrada', 'atrevida'] as Level[]);
   let best: { legs: Leg[]; err: number; p: number } | null = null;
   for (const level of lvls) for (const n of ns) {

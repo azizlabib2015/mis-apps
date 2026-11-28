@@ -89,6 +89,8 @@ export function parseIntent(raw: string, now = new Date()): Intent {
   if (/ (tarjetas?|amarillas?|amonestacion)/.test(t)) add('tarjetas');
   if (/ (corners?|corner|saques? de esquina)/.test(t)) add('corners');
   if (/ (ambos marcan|ambos equipos marcan|btts)/.test(t)) add('ambos');
+  if (/ (faltas?|faltas cometidas|faltas recibidas) /.test(t)) add('faltas');
+  if (/ (primera parte|1 parte|1a parte|1ª parte|descanso|segunda parte|2a parte|2ª parte|por partes|medio tiempo) /.test(t)) add('mitad');
   if (/ (goles|gol |over|under|mas de \d+[.,]?\d* goles|menos de \d+[.,]?\d* goles)/.test(t)) add('goles');
   if (/ (gana|ganador|ganar|victoria|resultado|1x2|quien gana|favorito|empate|doble oportunidad)/.test(t)) add('resultado');
   if (/ (jugador|jugadores|goleador|marcador|que marque|anotador)/.test(t)) add('jugador');
@@ -115,7 +117,7 @@ export function parseIntent(raw: string, now = new Date()): Intent {
   if (/ (mis ligas|ligas favoritas|mis favoritas|mis favoritos) /.test(t)) { out.favLeagues = true; say('mis ligas'); }
   if (/ (en vivo|en directo|en juego|ya empezados) /.test(t)) { out.live = true; say('incluye en juego'); }
   if (/ (de cero|desde cero|empezar de nuevo|borra(r)? (los )?filtros|nueva combinada) /.test(t)) out.fresh = true;
-  if (/ (todos los mercados|cualquier mercado|de todo|todo tipo) /.test(t)) out.types = ['resultado', 'goles', 'ambos', 'corners', 'tarjetas', 'remates', 'puerta', 'jugador'];
+  if (/ (todos los mercados|cualquier mercado|de todo|todo tipo) /.test(t)) out.types = ['resultado', 'goles', 'ambos', 'mitad', 'corners', 'tarjetas', 'faltas', 'remates', 'puerta', 'jugador'];
 
   // Riesgo / cuota
   if ((m = t.match(/ cuota(?: de| a| sobre| alrededor de| aproximada de)? (\d+(?:[.,]\d+)?)/)) || (m = t.match(/ a (\d+(?:[.,]\d+)?) de cuota /))) out.odds = Number(m[1].replace(',', '.'));

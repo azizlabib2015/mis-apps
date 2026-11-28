@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Copy, Minus, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
+import { Copy, Minus, Pin, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import type { Fixture } from '../api';
 import { getPref, setPref } from '../lib/auth';
 import { LEVELS, MARKET_TYPES, buildCombo, buildForOdds, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
@@ -44,6 +44,9 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const pmRaw = sp.get('pm');
   const perMatch = matchSel || pmRaw === 'all' ? 10 : Math.max(1, Number(pmRaw || 1));
   const [exclude, setExclude] = useState<Set<string>>(new Set());
+  const [pinned, setPinned] = useState<string[]>([]);
+  const [openMk, setOpenMk] = useState<string | null>(null);
+  const [mkCat, setMkCat] = useState<string>('');
   const [seed, setSeed] = useState(1);
   const [copied, setCopied] = useState(false);
 
@@ -51,9 +54,10 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const target = Number((sp.get('cuota') || '').replace(',', '.')) > 1 ? Number(sp.get('cuota')!.replace(',', '.')) : null;
   const combo = useMemo(() => {
     if (!types.length) return [];
-    if (target) return buildForOdds(legs, { types, perMatch, exclude, seed, players, target, n: sp.has('n') ? n : undefined, level: sp.has('nivel') ? level : undefined });
-    return buildCombo(legs, { types, n, level, perMatch, exclude, seed, players });
-  }, [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|'), target, sp.has('n'), sp.has('nivel')]); // eslint-disable-line react-hooks/exhaustive-deps
+    const forced = pinned.map((id) => allLegs.find((l) => l.id === id)).filter(Boolean) as Leg[];
+    if (target) return buildForOdds(legs, { types, perMatch, exclude, seed, players, forced, target, n: sp.has('n') ? n : undefined, level: sp.has('nivel') ? level : undefined });
+    return buildCombo(legs, { types, n: Math.max(n, forced.length), level, perMatch, exclude, seed, players, forced });
+  }, [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|'), target, sp.has('n'), sp.has('nivel'), pinned.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = comboProb(combo);
   useEffect(() => { onResult?.({ count: combo.length, odd: total > 0 ? 1 / total : 0, p: total, pending: scoped.length - done > 0 }); }, [combo.length, total, scoped.length, done]); // eslint-disable-line react-hooks/exhaustive-deps
   // Simulador: importe + cuota real de tu casa en cada selección (si no la pones, se usa la justa)
@@ -176,7 +180,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
                       {ls.map((l) => (
                         <li key={l.id} className={`cb-leg ${combo.length > 2 && l.p === Math.min(...combo.map((x) => x.p)) && l.p < combo.reduce((a, x) => a + x.p, 0) / combo.length - 0.04 ? 'weak' : ''}`}>
                           <div className="cb-leg-main">
-                            <span className="cb-tag">{MARKET_TYPES.find((m) => m.id === l.type)?.label}</span>
+                            <span className="cb-tag">{MARKET_TYPES.find((m) => m.id === l.type)?.label}{pinned.includes(l.id) && <em className="cb-pin"><Pin size={11} />fijada</em>}</span>
                             <b>{l.label}</b>
                             {l.detail && <small className="muted">{l.detail}</small>}
                             <label className="cb-odd">Tu cuota
@@ -185,14 +189,36 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
                             </label>
                           </div>
                           <div className="cb-leg-p"><b>{pc(l.p)}</b><small>justa {odd(l.p)}</small></div>
-                          <button className="cb-x" aria-label={`Quitar ${l.label}`} onClick={() => setExclude((s) => new Set(s).add(l.id))}><X size={16} /></button>
+                          <button className="cb-x" aria-label={`Quitar ${l.label}`} onClick={() => { if (pinned.includes(l.id)) setPinned((p) => p.filter((x) => x !== l.id)); else setExclude((s) => new Set(s).add(l.id)); }}><X size={16} /></button>
                         </li>
                       ))}
                     </ol>
+                    <button className="cb-addmk" onClick={() => { setOpenMk(openMk === fid ? null : fid); setMkCat(''); }} aria-expanded={openMk === fid}><Plus size={15} />{openMk === fid ? 'Cerrar mercados' : 'Añadir mercado'}</button>
+                    {openMk === fid && <MarketPicker legs={allLegs.filter((l) => l.fixtureId === fid)} inCombo={new Set(combo.map((l) => l.id))} cat={mkCat} setCat={setMkCat}
+                      onPick={(l) => { setPinned((p) => (p.includes(l.id) ? p : [...p, l.id])); setExclude((s) => { const n2 = new Set(s); n2.delete(l.id); return n2; }); }} />}
                   </div>
                 );
               })}
             </div>
+            {(() => {
+              const others = scoped.filter((f) => !combo.some((l) => l.fixtureId === String(f.id)) && allLegs.some((l) => l.fixtureId === String(f.id)));
+              if (!others.length) return null;
+              return (
+                <label className="cb-other">Crear apuesta en otro partido
+                  <select className="cb-select" value="" onChange={(e) => { if (e.target.value) { setOpenMk(e.target.value); setMkCat(''); } }}>
+                    <option value="">Elige partido…</option>
+                    {others.map((f) => <option key={String(f.id)} value={String(f.id)}>{fmtTime(f.date)} · {f.home.name} - {f.away.name}</option>)}
+                  </select>
+                </label>
+              );
+            })()}
+            {openMk && !combo.some((l) => l.fixtureId === openMk) && (
+              <div className="cb-group">
+                {byId.get(openMk) && <div className="cb-ghead"><span className="cb-gtime">{fmtTime(byId.get(openMk)!.date)}</span><span className="cb-gteams"><b>{byId.get(openMk)!.home.name} - {byId.get(openMk)!.away.name}</b><small>{byId.get(openMk)!.league.name}</small></span><button className="cb-x" onClick={() => setOpenMk(null)} aria-label="Cerrar"><X size={16} /></button></div>}
+                <MarketPicker legs={allLegs.filter((l) => l.fixtureId === openMk)} inCombo={new Set(combo.map((l) => l.id))} cat={mkCat} setCat={setMkCat}
+                  onPick={(l) => { setPinned((p) => (p.includes(l.id) ? p : [...p, l.id])); }} />
+              </div>
+            )}
             {noData.length > 0 && pending === 0 && <div className="cb-nodata"><span>No he podido cargar: {noData.map((f) => `${f.home.name} - ${f.away.name}`).join(', ')}.</span>{onRetry && <button className="chip on" onClick={onRetry}><RefreshCw size={14} />Reintentar</button>}</div>}
           </>)}
           {short && combo.length > 0 && (
@@ -227,5 +253,32 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
         </section>
       )}
     </>
+  );
+}
+
+/** Lista completa de mercados de un partido, por categorías (como «Crear apuesta»). */
+function MarketPicker({ legs, inCombo, cat, setCat, onPick }: { legs: Leg[]; inCombo: Set<string>; cat: string; setCat: (c: string) => void; onPick: (l: Leg) => void }) {
+  const cats = MARKET_TYPES.filter((m) => legs.some((l) => l.type === m.id));
+  const cur = cat && cats.some((c) => c.id === cat) ? cat : cats[0]?.id;
+  const list = legs.filter((l) => l.type === cur).sort((a, b) => (a.player || '').localeCompare(b.player || '') || b.p - a.p);
+  if (!cats.length) return <p className="muted cb-note" style={{ padding: 12 }}>Este partido no tiene mercados con datos.</p>;
+  return (
+    <div className="mkp">
+      <div className="mkp-cats" role="tablist">{cats.map((c) => <button key={c.id} role="tab" aria-selected={c.id === cur} className={c.id === cur ? 'on' : ''} onClick={() => setCat(c.id)}>{c.label}</button>)}</div>
+      <ul className="mkp-list">
+        {list.map((l) => {
+          const on = inCombo.has(l.id);
+          return (
+            <li key={l.id}>
+              <button className={`mkp-item ${on ? 'on' : ''}`} onClick={() => onPick(l)} disabled={on}>
+                <span><b>{l.label}</b>{l.detail && <small>{l.detail}</small>}</span>
+                <em>{Math.round(l.p * 100)}%<small>{(1 / l.p).toFixed(2)}</small></em>
+                {on ? <Pin size={15} /> : <Plus size={15} />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
