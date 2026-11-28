@@ -199,7 +199,7 @@ dialog img{width:100%;border-radius:8px;display:block;margin:10px 0}
         <label data-t="result">Goles Xerez <input id="gf" inputmode="numeric"></label>
         <label data-t="result">Goles rival <input id="ga" inputmode="numeric"></label>
         <label class="full" data-t="result">Goleadores <input id="scorers"></label>
-        <label class="full" data-t="stat">Dato <select id="statKey"><option value="goals">Goles</option><option value="apps">Partidos</option><option value="starts">Titularidades</option><option value="minutes">Minutos</option><option value="called">Convocatorias</option><option value="custom">Personalizado</option></select></label>
+        <label class="full" data-t="stat">Dato <select id="statKey"><option value="goals">Goles de Rubén</option><option value="pos">Posición del Xerez</option><option value="pts">Puntos del Xerez</option><option value="gf">Goles del Xerez</option><option value="unbeaten">Partidos sin perder</option><option value="custom">Personalizado</option></select></label>
         <label data-t="stat">Número <input id="statN"></label>
         <label data-t="stat">Qué significa <input id="statL"></label>
         <label class="full" data-t="stat">Detalle <input id="statS"></label>
@@ -236,7 +236,7 @@ function palette(){if(S.pal!=='tercera')return PAL[S.pal]||PAL.primera;return{bg
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 
 // ---------- datos reales guardados (se usan solo si el Worker no responde) ----------
-// Fuente: calendario de futbolme.com y clasificación de JerezNews, consultados el 28/11/2026. Nada inventado:
+// Fuente: calendario, plantilla y goles de futbolme.com y clasificación de JerezNews, consultados el 28/11/2026. Nada inventado:
 // lo que no se sabe (horas sin confirmar, estadísticas de Rubén, goleadores) se deja vacío.
 const SNAP_DATE='28 nov 2026';
 const SNAP={
@@ -248,10 +248,10 @@ const SNAP={
     {home:true,opp:'Córdoba CF B',oppId:null,date:'2026-12-13',time:'',venue:'',comp:'Tercera Federación · J16'},
     {home:false,opp:'AD Ceuta FC B',oppId:null,date:'2026-12-20',time:'',venue:'',comp:'Tercera Federación · J17'}],
   last:{home:true,opp:'CD Pozoblanco',oppId:null,gf:6,ga:2,date:'2026-11-22',scorers:'',rubenGoals:[]},
-  table:[['Dos Hermanas CF 1971',26,12,15],['San Roque de Lepe',26,12,12],['Real Betis C',23,12,10],['Xerez Deportivo',22,12,6],['Portuense',21,12,8],['Tomares',20,12,2],['Utrera',19,11,-3],['Egabrense',17,12,2],['AD Ceuta FC B',15,12,-1],['Cádiz B',13,12,0],['Córdoba B',13,11,-1],['R.B. Linense',13,12,-2],['Pozoblanco',13,12,-3],['Sevilla C',12,12,-6],['Chiclana CF',12,12,-6],['Conil',12,12,-11],['Recreativo de Huelva B',8,12,-15],['Bollullos',7,12,-7]]
-    .map(([name,pts,pj,dg],i)=>({rank:i+1,name,id:name==='Xerez Deportivo'?12717:-1-i,logo:null,pts,pj,dg})),
+  table:[["Dos Hermanas CF 1971", 26, 12, 15, 8, 2, 2, 29], ["San Roque de Lepe", 26, 12, 12, 8, 2, 2, 22], ["Real Betis C", 23, 12, 10, 7, 2, 3, 29], ["Xerez Deportivo", 22, 12, 6, 6, 4, 2, 20], ["Portuense", 21, 12, 8, 6, 3, 3, 20], ["Tomares", 20, 12, 2, 6, 2, 4, 14], ["Utrera", 19, 11, -3, 6, 1, 4, 17], ["Egabrense", 17, 12, 2, 5, 2, 5, 23], ["AD Ceuta FC B", 15, 12, -1, 4, 3, 5, 16], ["Cádiz B", 13, 12, 0, 2, 7, 3, 9], ["Córdoba B", 13, 11, -1, 3, 4, 4, 13], ["R.B. Linense", 13, 12, -2, 3, 4, 5, 14], ["Pozoblanco", 13, 12, -3, 3, 4, 5, 18], ["Sevilla C", 12, 12, -6, 2, 6, 4, 15], ["Chiclana CF", 12, 12, -6, 3, 3, 6, 13], ["Conil", 12, 12, -11, 3, 3, 6, 9], ["Recreativo de Huelva B", 8, 12, -15, 2, 2, 8, 9], ["Bollullos", 7, 12, -7, 1, 4, 7, 11]]
+    .map(([name,pts,pj,dg,w,dr,l,gf],i)=>({rank:i+1,name,id:name==='Xerez Deportivo'?12717:-1-i,logo:null,pts,pj,dg,w,dr,l,gf})),
   form:['W','W','D','D','W'],
-  player:{name:'Rubén Cabeza',goals:null,apps:null,starts:null,minutes:null,called:null,yellow:null,shirt:'',position:'Mediapunta',season:'2026/2027'}
+  player:{name:'Rubén Cabeza',goals:0,shirt:'',position:'Mediapunta',season:'2026/2027'}
 };
 SNAP.next=SNAP.upcoming[0];
 let D=SNAP,LIVE=false;
@@ -316,144 +316,90 @@ cv.addEventListener('pointermove',e=>{if(!drag)return;const r=cv.getBoundingClie
 cv.addEventListener('pointerup',()=>drag=null);
 cv.addEventListener('wheel',e=>{if(!img)return;e.preventDefault();zoom=Math.min(3,Math.max(.5,zoom-e.deltaY*.001));$('zoom').value=zoom;draw()},{passive:false});
 
-// ---------- datos en vivo: La Preferente (lapreferente.com) a través del Worker ----------
-// FotMob no cubre la Tercera Federación; La Preferente sí (calendario con horas, clasificación, escudos y plantilla
-// con partidos, minutos y goles). Los lectores de HTML son copia de los de GoalVision (apps/goalvision/src/data/lapreferente.js).
-const LP={team:12717,comp:26702,player:228987}; // Xerez D.F.C. · Tercera Federación Grupo 10 · Rubén Cabeza
-const SITE='https://www.lapreferente.com';
-const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-const abs = (src) => (!src ? null : /^https?:/.test(src) ? src : `${SITE}/${String(src).replace(/^\//, '')}`);
-const leafRows = (d) => [...d.querySelectorAll('tr')].filter((r) => !r.querySelector('table'));
-const intOf = (s) => { const n = parseInt(String(s || '').replace(/\./g, ''), 10); return Number.isNaN(n) ? 0 : n; };
-const lpNorm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-const teamKey = (s) => lpNorm(s).replace(/\b(cf|cd|fc|ud|sd|ad|rb|rc|club|deportivo|futbol|de|del|la|el|c|f|d|sad)\b/g, ' ').replace(/\s+/g, ' ').trim();
-const fromDmy = (s) => { const m = String(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], 11)) : null; };
-const MONTHS = { enero: 0, febrero: 1, marzo: 2, abril: 3, mayo: 4, junio: 5, julio: 6, agosto: 7, septiembre: 8, setiembre: 8, octubre: 9, noviembre: 10, diciembre: 11 };
-const DOW = { L: 1, M: 2, X: 3, J: 4, V: 5, S: 6, D: 0 };
-/** Fecha y hora local de Madrid → ISO (aprox. del cambio horario: invierno +1, verano +2) */
-function madridIso(y, mo, d, h = 12, mi = 0) {
-  const probe = new Date(Date.UTC(y, mo, d, 12));
-  const summer = probe > lastSunday(y, 2) && probe < lastSunday(y, 9);
-  return new Date(Date.UTC(y, mo, d, h - (summer ? 2 : 1), mi)).toISOString();
-}
-function lastSunday(y, m) { const d = new Date(Date.UTC(y, m + 1, 0, 12)); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d; }
-function parseStandings(d) {
-  const head = leafRows(d).find((r) => /\bPT\b/.test(r.textContent) && /\bPJ\b/.test(r.textContent) && /Equipo/.test(r.textContent));
-  if (!head) return [];
-  const rows = [...head.closest('table').rows].filter((r) => r !== head && r.querySelector('a[href^="E"]'));
-  return rows.map((r) => {
-    const a = r.querySelector('a[href^="E"]'); const tid = Number((a.getAttribute('href').match(/^E(\d+)/) || [])[1]);
-    const name = clean(r.querySelector('span.size12')?.textContent || a.textContent);
-    const nums = [...r.cells].map((c) => clean(c.textContent)).filter((t) => /^[+-]?\d+$/.test(t)).map(Number);
-    // nums: [pos, PT, PJ, PG, PE, PP, GF, GC, DG, ...]
-    const [pos, pt, pj, pg, pe, pp, gf, gc] = nums;
-    const form = [...r.querySelectorAll('[class^="clasifEvolucion"]')].map((x) => (/Gana/.test(x.className) ? 'W' : /Pierde/.test(x.className) ? 'L' : 'D')).join('');
-    return { rank: pos, team: { id: tid, name, logo: abs(r.querySelector('img')?.getAttribute('src')) }, points: pt, played: pj, win: pg, draw: pe, lose: pp, gf, ga: gc, diff: gf - gc, form: form || null,
-      description: r.cells[0]?.getAttribute('title') || null };
-  });
-}
-function parseJornadas(d) {
-  const seen = new Map();
-  for (const t of d.querySelectorAll('table')) {
-    const h = clean(t.rows[0]?.textContent);
-    const m = h.match(/JORNADA\s+(\d+)\s*-\s*(\d{1,2}\/\d{1,2}\/\d{4})/i);
-    if (!m || t.querySelector('table') || seen.has(+m[1])) continue;
-    const matches = [];
-    for (const r of [...t.rows].slice(1)) {
-      if (r.cells.length < 3) continue;
-      const on = r.getAttribute('onclick') || '';
-      const pm = on.match(/P(\d+)C(\d+)/);
-      const res = clean(r.cells[1].textContent);
-      const sc = res.match(/^(\d+)\s*-\s*(\d+)$/);
-      const tm = res.match(/^([LMXJVSD])-(\d{1,2}):(\d{2})/);
-      matches.push({ id: pm ? Number(pm[1]) : null, home: { name: clean(r.cells[0].textContent), logo: abs(r.cells[0].querySelector('img')?.getAttribute('src')) },
-        away: { name: clean(r.cells[2].textContent), logo: abs(r.cells[2].querySelector('img')?.getAttribute('src')) },
-        hg: sc ? +sc[1] : null, ag: sc ? +sc[2] : null, played: !!sc, day: tm?.[1] || null, time: tm ? `${tm[2].padStart(2, '0')}:${tm[3]}` : null, note: !sc && !tm && res !== '-' ? res : null });
-    }
-    seen.set(+m[1], { n: +m[1], date: fromDmy(m[2]), matches });
-  }
-  return [...seen.values()].sort((a, b) => a.n - b.n);
-}
-function parseSquad(d) {
-  const out = [];
-  for (const r of leafRows(d)) {
-    const a = r.querySelector('a[href^="J"]'); if (!a || r.cells.length < 10) continue;
-    const id = Number((a.getAttribute('href').match(/^J(\d+)/) || [])[1]);
-    const spans = [...a.querySelectorAll('span')].map((s) => clean(s.textContent));
-    const cells = [...r.cells].map((c) => clean(c.textContent));
-    const nums = cells.slice(-7).map(intOf); // PC PJ PT Min Goles TA TR
-    if (out.some((p) => p.id === id)) continue;
-    out.push({ id, name: spans[0] || clean(a.textContent), fullName: spans[1] || '', number: intOf(clean(r.querySelector('#plantillaDorsal')?.textContent)) || null, pos: cells[3] || '', age: intOf(cells[5]) || null,
-      called: nums[0], apps: nums[1], starts: nums[2], minutes: nums[3], goals: nums[4], yellow: nums[5], red: nums[6], photo: abs(r.querySelector('img')?.getAttribute('src'))?.replace('-mini', '') + '|' + abs(r.querySelector('img')?.getAttribute('src')) });
-  }
-  return out;
-}
-function kickoff(j, m) {
-  const base = j.date ? new Date(j.date) : new Date();
-  if (m.day) { const want = DOW[m.day]; let diff = want - base.getUTCDay(); if (diff > 1) diff -= 7; if (diff < -5) diff += 7; base.setUTCDate(base.getUTCDate() + diff); }
-  const [h, mi] = (m.time || '12:00').split(':').map(Number);
-  return madridIso(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), h, mi);
-}
-const lpImg=u=>'/api/lpimg?u='+encodeURIComponent(u);
+// ---------- datos en vivo: futbolme.com a través del Worker ----------
+// FotMob no cubre la Tercera Federación y La Preferente bloquea las peticiones desde servidores (reto antibots),
+// así que se usa futbolme: calendario con horas, resultados y goleadores, clasificación con escudos y plantilla.
+const FME={cal:'resultados-directo/equipo/xerez-deportivo-fc/13042/calendario',tabla:'resultados-directo/torneo/tercera-federacion-grupo-10/3080/',
+  plantilla:'resultados-directo/equipo/xerez-deportivo-fc/13042/plantilla',player:52437,teamName:'Xerez Deportivo FC'}; // Rubén Cabeza = «Cabeza» (52437)
+const clean=s=>String(s||'').replace(/\s+/g,' ').trim();
+const absF=src=>!src?null:/^https?:/.test(src)?src:'https://futbolme.com/'+String(src).replace(/^\//,'');
+const keyT=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const lpImg=u=>'/api/fmeimg?u='+encodeURIComponent(u);
 const CRESTS={};
 let crestOwn=null;
 function crest(key){if(crestOwn&&key&&key===D.team.logo)return crestOwn;if(!key||typeof key!=='string')return null;
   if(!CRESTS[key]){const i=new Image();i.onload=()=>draw();i.src=lpImg(key);CRESTS[key]=i}const i=CRESTS[key];return i.complete&&i.naturalWidth?i:null}
-async function lpDoc(path){const r=await fetch('/api/lp/'+path);if(!r.ok)throw new Error('La Preferente '+r.status);
-  const buf=await r.arrayBuffer(),ct=r.headers.get('content-type')||'';
-  return new DOMParser().parseFromString(new TextDecoder(/utf-8/i.test(ct)?'utf-8':'windows-1252').decode(buf),'text/html')}
-async function lpTimes(n){const d=await lpDoc(`index.php?comp=${LP.comp}&accion=&jor=${n}`),out=new Map();
-  for(const r of d.querySelectorAll('tr[onclick*="window.location=\'P"]')){const pm=(r.getAttribute('onclick')||'').match(/P(\d+)C/),c=clean(r.cells[1]?.textContent),tm=c.match(/^([LMXJVSD])-(\d{1,2}):(\d{2})/);
-    if(pm&&tm)out.set(Number(pm[1]),{day:tm[1],time:`${tm[2].padStart(2,'0')}:${tm[3]}`})}return out}
+async function fmeDoc(path){const r=await fetch('/api/fme/'+path);if(!r.ok)throw new Error('futbolme '+r.status);
+  return new DOMParser().parseFromString(await r.text(),'text/html')}
+const nameIn=el=>clean(el?.querySelector('.d-none')?.textContent||el?.textContent);
+function parseGoals(col){ // "17´ - Platero, 1-0<br>34´ - Arona, 2-0"
+  if(!col)return[];const out=[];
+  for(const line of col.innerHTML.split(/<br\s*\/?>/i)){const t=clean(line.replace(/<[^>]+>/g,''));let m=t.match(/^\d+\s*-\s*\d+\s*,\s*(.+?)\s*-\s*(\d+)\s*[´']?$/);if(m){out.push({min:+m[2],name:clean(m[1])});continue} // visitante: "0-1, Tamayo - 75´"
+    m=t.match(/^(\d+)\s*[´']?\s*-\s*([^,]+)/);if(m)out.push({min:+m[1],name:clean(m[2])})} // local: "17´ - Platero, 1-0"
+  return out}
+function parseCalendar(d){
+  return [...d.querySelectorAll('.cajaPartido')].map(b=>{
+    const home=nameIn(b.querySelector('.equipoPartidoLocal')),away=nameIn(b.querySelector('.equipoPartidoVisitante'));
+    const res=clean(b.querySelector('.resultadoPartido')?.textContent).match(/(\d+)\s*-\s*(\d+)/);
+    const cols=b.querySelectorAll('.observacionesGoles .col-6');
+    return{j:+(clean(b.querySelector('.nombreJornada')?.textContent).match(/\d+/)||[0])[0],date:b.querySelector('meta[itemprop=startDate]')?.getAttribute('content')||'',
+      home,away,played:!!res,hg:res?+res[1]:null,ag:res?+res[2]:null,goalsH:parseGoals(cols[0]),goalsA:parseGoals(cols[1])}}).filter(x=>x.home&&x.away)}
+function parseTable(d){
+  const tb=[...d.querySelectorAll('table')].find(t=>!t.querySelector('table')&&/Equipo/.test(t.rows[0]?.textContent||'')&&/Xerez/.test(t.textContent));
+  if(!tb)return[];
+  return [...tb.rows].slice(1).map(r=>{const name=nameIn(r.querySelector('[itemprop=name]'));if(!name)return null;
+    const n=[...r.cells].slice(2).map(c=>parseInt(clean(c.textContent),10));
+    return{rank:parseInt(clean(r.cells[0]?.textContent),10),name,logo:absF(r.querySelector('img[itemprop=logo]')?.getAttribute('src')),pts:n[0],pj:n[1],w:n[2],dr:n[3],l:n[4],gf:n[5],ga:n[6],dg:n[7]}}).filter(Boolean)}
+function parseSquad(d){
+  return [...d.querySelectorAll('a[href*="/jugador/"]')].map(a=>{const row=a.closest('.row');if(!row)return null;
+    const id=+((a.getAttribute('href')||'').match(/\/(\d+)\/?$/)||[])[1];const full=clean(row.querySelector('span[style*="font-size: 15px"]')?.textContent);
+    const goals=parseInt(clean(row.querySelector('.col-2.text-center')?.textContent),10);
+    return{id,full,alias:[...row.querySelectorAll('a[href*="/jugador/"]')].map(x=>clean(x.textContent)).find(Boolean)||'',num:clean(row.querySelector('.badge')?.textContent),goals:Number.isNaN(goals)?null:goals}})
+    .filter((p,i,arr)=>p&&p.id&&arr.findIndex(q=>q&&q.id===p.id)===i)}
 const pretty=s=>String(s||'').toLowerCase().replace(/(^|[\s-])\S/g,x=>x.toUpperCase());
-const shortName=p=>p.fullName?pretty(p.fullName.split(' ').slice(0,2).join(' ')):pretty(p.name);
+const shortName=p=>p.full?pretty(p.full.split(' ').slice(0,2).join(' ')):p.alias;
 
 async function loadData(){
   setStatus(false,'Cargando datos…');
   try{
-    const [cd,td]=await Promise.all([lpDoc(`C${LP.comp}-1/x/calendario.html`),lpDoc(`E${LP.team}C${LP.comp}-1/x`)]);
-    const J=parseJornadas(cd),ST=parseStandings(cd);
-    if(!J.length||!ST.length)throw new Error('calendario vacío');
-    const meRow=ST.find(s=>s.team.id===LP.team),myKey=teamKey(meRow?.team.name||'Xerez Deportivo');
-    const isMe=t=>teamKey(t.name)===myKey;
-    const rowOf=t=>ST.find(s=>teamKey(s.team.name)===teamKey(t.name))?.team;
-    const teamLogo=abs([...td.querySelectorAll('img')].find(i=>/imagenes\/escudos\/escudo-/.test(i.getAttribute('src')||'')&&!/thumbs/.test(i.getAttribute('src')))?.getAttribute('src'))||meRow?.team.logo||null;
-    const fx=[];
-    for(const j of J)for(const mt of j.matches){if(!isMe(mt.home)&&!isMe(mt.away))continue;const home=isMe(mt.home),o=home?mt.away:mt.home;
-      fx.push({j,mt,home,opp:rowOf(o)?.name||o.name,oppId:o.logo||rowOf(o)?.logo||null,played:mt.played,gf:home?mt.hg:mt.ag,ga:home?mt.ag:mt.hg,note:mt.note})}
-    const past=fx.filter(f=>f.played).sort((a,b)=>b.j.n-a.j.n);
-    const fut=fx.filter(f=>!f.played&&!/aplaz|susp/i.test(f.note||'')).sort((a,b)=>a.j.n-b.j.n).slice(0,5);
-    const times=new Map();
-    await Promise.all([...new Set(fut.map(f=>f.j.n))].map(async n=>{try{(await lpTimes(n)).forEach((v,k)=>times.set(k,v))}catch(e){}}));
-    const up=fut.map(f=>{const t=f.mt.time?{day:f.mt.day,time:f.mt.time}:times.get(f.mt.id)||{};
-      return{home:f.home,opp:f.opp,oppId:f.oppId,date:kickoff(f.j,{...f.mt,...t}),time:t.time||'',venue:f.home?'Estadio Municipal de Chapín':'',comp:`Tercera Federación · J${f.j.n}`}});
-    const squad=parseSquad(td);
-    fillSquad(squad.map(p=>({id:p.id,name:shortName(p),num:p.number??''})));
-    const pl=squad.find(p=>p.id===S.playerId)||squad.find(p=>p.id===LP.player)||squad.find(p=>/cabeza/i.test(p.fullName+' '+p.name));
+    const [cd,tdoc,sd]=await Promise.all([fmeDoc(FME.cal),fmeDoc(FME.tabla),fmeDoc(FME.plantilla).catch(()=>null)]);
+    const M=parseCalendar(cd),ST=parseTable(tdoc);
+    if(!M.length)throw new Error('calendario vacío');
+    const me=keyT(FME.teamName),isMe=n=>keyT(n)===me;
+    const rowOf=n=>ST.find(r=>keyT(r.name)===keyT(n));
+    const fx=M.filter(x=>isMe(x.home)||isMe(x.away)).map(x=>{const home=isMe(x.home),opp=home?x.away:x.home;
+      return{...x,isHome:home,opp,oppId:rowOf(opp)?.logo||null,gf:home?x.hg:x.ag,ga:home?x.ag:x.hg,ours:home?x.goalsH:x.goalsA}});
+    const past=fx.filter(f=>f.played).sort((a,b)=>b.j-a.j);
+    const up=fx.filter(f=>!f.played).sort((a,b)=>a.j-b.j).slice(0,5).map(f=>{const sure=/T\d\d:\d\d:00/.test(f.date),t=sure?dTime(f.date):'';
+      return{home:f.isHome,opp:f.opp,oppId:f.oppId,date:f.date,time:t,venue:f.isHome?'Estadio Municipal de Chapín':'',comp:`Tercera Federación · J${f.j}`}});
+    const squad=sd?parseSquad(sd):[];
+    fillSquad(squad.map(p=>({id:p.id,name:shortName(p),num:p.num||''})));
+    const pl=squad.find(p=>p.id===S.playerId)||squad.find(p=>p.id===FME.player)||null;
     if(pl&&!S.playerId)S.playerId=pl.id;
-    const L0=past[0];
-    D={team:{id:LP.team,logo:teamLogo,name:'Xerez Deportivo FC',league:'Tercera Federación · Grupo 10',venue:'Estadio Municipal de Chapín'},
+    const alias=keyT(pl?.alias||'Cabeza');
+    const L0=past[0],myRow=rowOf(FME.teamName);
+    D={team:{id:'xerez',logo:myRow?.logo||null,name:'Xerez Deportivo FC',league:'Tercera Federación · Grupo 10',venue:'Estadio Municipal de Chapín'},
       upcoming:up,next:up[0]||null,
-      last:L0?{home:L0.home,opp:L0.opp,oppId:L0.oppId,gf:L0.gf,ga:L0.ga,scorers:'',rubenGoals:[]}:null,
-      table:ST.map(s=>({rank:s.rank,name:s.team.name,id:s.team.id,logo:s.team.logo,pts:s.points,pj:s.played,dg:s.diff})),
+      last:L0?{home:L0.isHome,opp:L0.opp,oppId:L0.oppId,gf:L0.gf,ga:L0.ga,
+        scorers:L0.ours.map(g=>`${g.name} ${g.min}'`).join(' · '),rubenGoals:L0.ours.filter(g=>keyT(g.name)===alias).map(g=>g.min)}:null,
+      table:ST.map(r=>({rank:r.rank,name:r.name,id:isMe(r.name)?'xerez':r.name,logo:r.logo,pts:r.pts,pj:r.pj,dg:r.dg,w:r.w,dr:r.dr,l:r.l,gf:r.gf})),
       form:past.slice(0,5).reverse().map(f=>f.gf>f.ga?'W':f.gf<f.ga?'L':'D'),
-      player:pl?{name:shortName(pl),goals:pl.goals,apps:pl.apps,starts:pl.starts,minutes:pl.minutes,called:pl.called,yellow:pl.yellow,
-        shirt:pl.number?String(pl.number):'',position:pl.pos||'',season:'2026/2027'}:null};
+      player:{name:pl?shortName(pl):'Rubén Cabeza',goals:pl?.goals??null,shirt:pl?.num||'',position:'Mediapunta',season:'2026/2027'}};
     LIVE=true;if((S.pick||0)>=up.length)S.pick=0;save();
-    setStatus(true,'Conectado · datos de La Preferente actualizados a las '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}));
-  }catch(e){D=SNAP;LIVE=false;setStatus(false,`Sin conexión con La Preferente (${e.message}): muestro los datos reales guardados del ${SNAP_DATE}.`)}
+    setStatus(true,'Conectado · datos de futbolme.com actualizados a las '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}));
+  }catch(e){D=SNAP;LIVE=false;setStatus(false,`Sin conexión con futbolme (${e.message}): muestro los datos reales guardados del ${SNAP_DATE}.`)}
   fill();renderLive();draw();
 }
 function setStatus(ok,t){$('dot').classList.toggle('ok',ok);$('stat').textContent=t}
 function fillSquad(sq){const sel=$('squad');$('squadWrap').hidden=!sq.length;
-  sel.innerHTML='<option value="">—</option>'+sq.map(p=>`<option value="${p.id}">${esc(p.name)}${p.num!==''?' · '+esc(p.num):''}</option>`).join('');
+  sel.innerHTML='<option value="">—</option>'+sq.map(p=>`<option value="${p.id}">${esc(p.name)}${p.num?' · '+esc(p.num):''}</option>`).join('');
   sel.value=S.playerId||''}
 $('squad').addEventListener('change',e=>{S.playerId=+e.target.value||0;loadData()});
 $('refresh').addEventListener('click',loadData);
 $('resetData').addEventListener('click',()=>{fill();draw();save()});
 $('crestDl').addEventListener('click',async()=>{try{if(!D.team.logo)throw 0;const r=await fetch(lpImg(D.team.logo));if(!r.ok)throw 0;
   const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='escudo-xerez-deportivo.png';document.body.appendChild(a);a.click();a.remove();$('crestMsg').textContent='Escudo descargado.'}
-  catch(e){$('crestMsg').textContent='El escudo se descarga de La Preferente cuando hay conexión; ahora no se ha podido.'}});
+  catch(e){$('crestMsg').textContent='El escudo se descarga de futbolme cuando hay conexión; ahora no se ha podido.'}});
 $('crestFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{crestOwn=i;draw()};i.src=r.result};r.readAsDataURL(f)});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dDay=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short',timeZone:'Europe/Madrid'}).replace(/[.,]/g,'')};
@@ -470,11 +416,16 @@ function fill(){
   syncInputs();
 }
 function applyStat(quiet){
-  const p=D.player||{},L={goals:'Goles esta temporada',apps:'Partidos jugados',starts:'Partidos de titular',minutes:'Minutos en el campo',called:'Convocatorias'};
   if(S.statKey==='custom')return;
-  S.statN=p[S.statKey]==null?'':String(p[S.statKey]);S.statL=L[S.statKey];S.statS=`${D.team.league||''}${p.season?' · '+p.season:''}`;
+  const p=D.player||{},me=(D.table||[]).find(r=>r.id===D.team.id)||{},f=D.form||[];
+  let run=0;for(let i=f.length-1;i>=0&&f[i]!=='L';i--)run++;
+  const V={goals:[p.goals,'Goles esta temporada',`${p.name||'Rubén'} · ${D.team.league}`],pos:[me.rank!=null?me.rank+'º':null,'Puesto en la liga',`${me.pts??'–'} puntos · ${D.team.league}`],
+    pts:[me.pts,'Puntos esta temporada',`${me.pj??'–'} partidos · ${D.team.league}`],gf:[me.gf,'Goles del Xerez',`${me.pj??'–'} partidos · ${D.team.league}`],
+    unbeaten:[f.length?run+(run>=f.length?'+':''):null,'Partidos sin perder',`Últimos ${f.length} partidos · ${D.team.league}`]}[S.statKey]||[null,'',''];
+  S.statN=V[0]==null?'':String(V[0]);S.statL=V[1];S.statS=V[2];
   if(!quiet)syncInputs();
 }
+
 function renderRivals(){
   const L=D.upcoming||[];
   $('rivals').innerHTML=L.length?L.map((f,i)=>`<button data-i="${i}" aria-pressed="${i===(S.pick||0)}">${f.oppId?`<img src="${esc(lpImg(f.oppId))}" alt="">`:`<span class="ini">${esc(initials(f.opp))}</span>`}<b>${esc(f.opp)}</b><small>${esc(dDay(f.date))}${f.time?' · '+esc(f.time):''}</small><small>${f.home?'En casa':'Fuera'}</small></button>`).join(''):'<p class="note">No hay partidos próximos.</p>';
@@ -489,8 +440,8 @@ function renderLive(){renderRivals();
     
     l?`<div class="card"><h3>Último resultado</h3><div class="vs">${logo(l.oppId,l.opp)}<span class="big">${l.gf}–${l.ga}</span></div>${l.home?'vs':'en'} ${esc(l.opp)}</div>`:'',
     me?`<div class="card"><h3>Clasificación</h3><div class="big">${me.rank}º · ${esc(me.pts)} pts</div>${esc(D.team.league)}</div>`:'',
-    p?`<div class="card"><h3>${esc(p.name)}</h3><div class="big">${v(p.goals)} goles · ${v(p.apps)} PJ</div>${p.goals==null?'Estadísticas: se cargan de La Preferente':`${v(p.starts)} de titular · ${v(p.minutes)} min`}</div>`:'<div class="card"><h3>Jugador</h3>No encontrado: elígelo en «Equipo y jugador».</div>'
-  ].join('')+(LIVE?'':`<p class="note" style="grid-column:1/-1">Datos reales guardados del ${SNAP_DATE} (calendario de futbolme.com y clasificación de JerezNews). Los escudos y las estadísticas de Rubén salen al conectar con La Preferente.</p>`);
+    p?`<div class="card"><h3>${esc(p.name)}</h3><div class="big">${v(p.goals)} goles</div>Esta temporada (futbolme)</div>`:'<div class="card"><h3>Jugador</h3>No encontrado: elígelo en «Equipo y jugador».</div>'
+  ].join('')+(LIVE?'':`<p class="note" style="grid-column:1/-1">Datos reales guardados del ${SNAP_DATE} (futbolme.com y JerezNews). Los escudos salen al conectar con futbolme.</p>`);
 }
 
 // ---------- dibujo ----------
@@ -730,7 +681,7 @@ function cGoal(){const home=S.lastHome==='1';
 function cStat(){sp(3*u);txt(S.statS||'',m,BOT+30*u,'b',40*u,T.ink,'left',w);sp(0);
   const lines=wrap(up(S.statL),96*u);let y=BOT-40*u;for(let i=lines.length-1;i>=0;i--){txt(lines[i],m,y,'a',96*u,T.ink,'left',w);y-=104*u}
   const n=S.statN||'–',s=fit(n,'a',(S.style==='pro'||cut)?300*u:460*u,w);txt(n,m-10*u,y,'a',s,T.acc)}
-function cSeason(){const p=D.player||SNAP.player,st=[['Goles',p.goals],['Partidos',p.apps],['Titular',p.starts],['Minutos',p.minutes],['Convocado',p.called],['Dorsal',S.num||'–']];
+function cSeason(){const p=D.player||SNAP.player,me=(D.table||[]).find(r=>r.id===D.team.id)||{},st=[['Goles',p.goals],['Dorsal',S.num||'–'],['Puesto Xerez',me.rank!=null?me.rank+'º':null],['Puntos',me.pts],['V-E-D',me.w!=null?`${me.w}-${me.dr}-${me.l}`:null],['Goles Xerez',me.gf]];
   const cols=W>H?6:3,gap=16*u,tw=(w-gap*(cols-1))/cols,th=170*u,rows=Math.ceil(st.length/cols),top=BOT+40*u-rows*th-(rows-1)*gap;
   st.forEach(([l,v],i)=>{const x=m+(i%cols)*(tw+gap),y=top+Math.floor(i/cols)*(th+gap);rr(x,y,tw,th,14*u);ctx.fillStyle=i===0?T.acc:hexA(T.light?T.main:mix(T.main==='#ffffff'?T.tint:T.main,.5),.85);ctx.fill();
     ctx.lineWidth=2*u;ctx.strokeStyle=hexA('#ffffff',.25);ctx.stroke();const c=i===0?(T.light?'#fff':T.bg):'#fff';
