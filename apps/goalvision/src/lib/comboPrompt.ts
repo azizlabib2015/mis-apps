@@ -36,7 +36,7 @@ function lev(a: string, b: string) {
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 }
-const near = (w: string, words: Set<string>) => words.has(w) || (w.length >= 5 && [...words].some((x) => x.length >= 4 && lev(w, x) <= (w.length >= 8 ? 2 : 1)));
+const near = (w: string, words: Set<string>) => words.has(w) || (w.length >= 6 && [...words].some((x) => x.length >= 6 && !STOP.has(x) && lev(w, x) <= (w.length >= 8 ? 2 : 1)));
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const NUM: Record<string, number> = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
 const num = (w: string) => (/^\d+$/.test(w) ? Number(w) : NUM[w]);
@@ -132,7 +132,7 @@ export function parseIntent(raw: string, now = new Date()): Intent {
   return out;
 }
 
-const STOP = new Set(['club', 'futbol', 'deportivo', 'real', 'union', 'sporting', 'atletico', 'city', 'united', 'liga', 'league', 'division', 'grupo', 'primera', 'segunda', 'tercera', 'federacion', 'copa', 'cup', 'serie', 'football', 'regional', 'preferente', 'honor', 'categoria', 'jornada', 'partido', 'partidos', 'combinada', 'tarjetas', 'corners', 'goles', 'remates', 'tiros', 'puerta', 'jugador', 'manana', 'tarde', 'noche', 'segura', 'cuota', 'equipo', 'equipos']);
+const STOP = new Set(['gana', 'ganar', 'ganador', 'victoria', 'empate', 'marca', 'marcan', 'marque', 'ambos', 'total', 'menos', 'doble', 'oportunidad', 'apuesta', 'apuestas', 'selecciones', 'hoy', 'contra', 'vs', 'local', 'visitante', 'primera parte', 'segunda', 'parte', 'falta', 'faltas', 'tarjeta', 'corner', 'remate', 'tiro', 'over', 'under', 'club', 'futbol', 'deportivo', 'real', 'union', 'sporting', 'atletico', 'city', 'united', 'liga', 'league', 'division', 'grupo', 'primera', 'segunda', 'tercera', 'federacion', 'copa', 'cup', 'serie', 'football', 'regional', 'preferente', 'honor', 'categoria', 'jornada', 'partido', 'partidos', 'combinada', 'tarjetas', 'corners', 'goles', 'remates', 'tiros', 'puerta', 'jugador', 'manana', 'tarde', 'noche', 'segura', 'cuota', 'equipo', 'equipos']);
 const tokens = (s: string) => nrm(s).replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter((w) => w.length >= 4 && !STOP.has(w));
 const COUNTRY: Record<string, string> = { espanol: 'Spain', espanola: 'Spain', espana: 'Spain', ingles: 'England', inglesa: 'England', inglaterra: 'England', italiano: 'Italy', italiana: 'Italy', italia: 'Italy', aleman: 'Germany', alemana: 'Germany', alemania: 'Germany', frances: 'France', francesa: 'France', francia: 'France', portugues: 'Portugal', portuguesa: 'Portugal', holandesa: 'Netherlands', holanda: 'Netherlands', belga: 'Belgium', turca: 'Turkey', escocesa: 'Scotland', argentina: 'Argentina', brasil: 'Brazil', brasilena: 'Brazil', mexicana: 'Mexico', mexico: 'Mexico' };
 const LEAGUE_ALIAS: [RegExp, RegExp][] = [

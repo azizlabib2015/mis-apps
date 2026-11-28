@@ -5,6 +5,8 @@ import type { Fixture } from '../api';
 import { buildCombo, comboProb, type Leg, type MarketType } from '../lib/combo';
 import { matchLegs, parseTweet, tweetTotalOdd, verdict, xSearchUrl, type TweetItem } from '../lib/tweetPick';
 import { fmtTime } from './ui';
+// @ts-expect-error módulo JS
+import { LEAGUE_ORDER } from '../data/leagues.js';
 
 const EXAMPLE = `Betis gana @1.85
 Betis - Getafe +8.5 córners @1.70
@@ -24,7 +26,8 @@ export default function XPicks({ fixtures, legs, pending, focus, useIt }: Props)
   const [text, setText] = useState('');
   const [sent, setSent] = useState<string | null>(null);
   // ejemplo con partidos reales de hoy (los próximos que no han empezado)
-  const up = fixtures.filter((f) => !f.status.finished && !f.status.live).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const up = fixtures.filter((f) => !f.status.finished && !f.status.live && Date.parse(f.date) > Date.now())
+    .sort((a, b) => ((LEAGUE_ORDER as Map<number, number>).get(a.league.id) ?? 999) - ((LEAGUE_ORDER as Map<number, number>).get(b.league.id) ?? 999) || Date.parse(a.date) - Date.parse(b.date));
   const example = up.length >= 2 ? `${up[0].home.name} gana @1.85\n${up[0].home.name} - ${up[0].away.name} +8.5 córners @1.70\n${up[1].home.name} - ${up[1].away.name} ambos marcan @1.65\nCuota total 5.19` : EXAMPLE;
   const players = useMemo(() => [...new Set(legs.filter((l) => l.player).map((l) => l.player!))], [legs]);
   // 1.º: partidos del texto → se analizan
@@ -86,7 +89,7 @@ export default function XPicks({ fixtures, legs, pending, focus, useIt }: Props)
                       <span className={`xp-v ${v!.tone}`}>{v!.text}</span>
                     </div>
                   ) : (
-                    <p className="xp-miss">{!it.fixtureId ? 'No reconozco el partido o no juega hoy.' : pending ? 'Analizando…' : 'No tengo ese mercado para este partido.'}</p>
+                    <p className="xp-miss">{!it.fixtureId ? 'No reconozco el partido o no juega hoy.' : pending ? 'Analizando…' : 'No tengo datos de ese mercado para este partido (en algunas ligas no hay córners, tiros o faltas).'}</p>
                   )}
                 </li>
               );
