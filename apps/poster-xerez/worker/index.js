@@ -28,16 +28,24 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
-    if (url.pathname === '/api/diag') { // diagnóstico temporal: qué responde La Preferente al Worker
+    if (url.pathname === '/api/diag') { // diagnóstico temporal de fuentes de datos
       const out = {};
-      for (const path of ['C26702-1/x/calendario.html', 'E12717C26702-1/x']) {
+      const urls = [
+        'https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/calendario',
+        'https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/clasificacion',
+        'https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/plantilla',
+        'https://api.sofascore.com/api/v1/search/all?q=xerez%20deportivo',
+        'https://www.besoccer.com/team/xerez-deportivo-f-c',
+      ];
+      for (const u of urls) {
         try {
-          const r = await fetch(`${LP}/${path}`, { headers: { 'User-Agent': UA, Accept: 'text/html,application/json,*/*', Referer: `${LP}/`, 'Accept-Language': 'es-ES,es;q=0.9' } });
+          const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'text/html,application/json,*/*', 'Accept-Language': 'es-ES,es;q=0.9' } });
           const t = await r.text();
-          out[path] = { status: r.status, type: r.headers.get('content-type'), server: r.headers.get('server'), len: t.length, head: t.slice(0, 300).replace(/\s+/g, ' ') };
-        } catch (e) { out[path] = { error: e.message }; }
+          const imgs = [...t.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]).filter((x) => /escud|shield|logo|team/i.test(x)).slice(0, 6);
+          const i = t.search(/Utrera/);
+          out[u] = { status: r.status, type: r.headers.get('content-type'), len: t.length, title: (t.match(/<title>([^<]*)/) || [])[1], imgs, near: i >= 0 ? t.slice(Math.max(0, i - 400), i + 300).replace(/\s+/g, ' ') : t.slice(0, 300) };
+        } catch (e) { out[u] = { error: e.message }; }
       }
-      out.self = { lp: '/api/lp/E12717C26702-1/x' };
       return new Response(JSON.stringify(out, null, 1), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     }
 
