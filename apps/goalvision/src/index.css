@@ -704,7 +704,7 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 @media (max-width: 760px) {
   html, body { font-size: 14px; }
   /* cabecera compacta: marca + perfil; el buscador vive en la pestaña "Buscar" */
-  .top-search, .mnav, .clock { display: none !important; }
+  .top-search, .mnav, .clock, .topbar .top-nav { display: none !important; }
   .topbar { height: calc(52px + env(safe-area-inset-top)); justify-content: space-between; background: rgba(10,21,48,.86); }
   .brand { font-size: 21px; } .brand-mark { width: 30px; height: 30px; }
   /* barra de pestañas inferior */
