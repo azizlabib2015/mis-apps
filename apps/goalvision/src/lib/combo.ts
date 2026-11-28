@@ -8,7 +8,7 @@ export const MARKET_TYPES: { id: MarketType; label: string }[] = [
   { id: 'corners', label: 'Córners' }, { id: 'tarjetas', label: 'Tarjetas' }, { id: 'remates', label: 'Remates' },
   { id: 'puerta', label: 'Tiros a puerta' }, { id: 'jugador', label: 'Jugadores' },
 ];
-export type Leg = { id: string; fixtureId: string; type: MarketType; label: string; p: number; detail?: string; family?: string };
+export type Leg = { id: string; fixtureId: string; type: MarketType; label: string; p: number; detail?: string; family?: string; player?: string };
 /** Familia de mercado: total, local, visitante o jugador. Dos selecciones de la misma familia se contradicen o se solapan. */
 const familyOf = (l: Leg) => l.family || (l.type === 'resultado' ? 'res' : l.type === 'ambos' ? 'btts' : l.id.split(':').slice(1, -1).join(':') || l.type);
 export type Level = 'segura' | 'equilibrada' | 'atrevida';
@@ -60,12 +60,12 @@ export function legsFor(f: Fixture, a: Analysis, mk: Markets): Leg[] {
         const expMin = Math.min(88, p.minutes / Math.max(1, p.apps));
         const pp = playerProps(p, expMin, avgGf ? Math.max(0.7, Math.min(1.4, lam / avgGf)) : 1);
         if (!pp) continue;
-        const pid = `${fid}:pl${p.id}`, nm = p.name, family = `pl${p.id}`;
+        const pid = `${fid}:pl${p.id}`, nm = p.name, family = `pl${p.id}`, player = p.name;
         const shots1 = 1 - Math.exp(-(p.shots / p.minutes) * expMin);
-        if (p.shots) L.push({ id: `${pid}:s`, family, fixtureId: fid, type: 'jugador', label: `${nm}: 1+ remate`, p: shots1, detail: `${(pp.shots90).toFixed(1)} remates/90'` });
-        if (p.shotsOn) L.push({ id: `${pid}:t`, family, fixtureId: fid, type: 'jugador', label: `${nm}: 1+ tiro a puerta`, p: pp.sotOver05, detail: `${pp.sot90.toFixed(1)} a puerta/90'` });
-        if (p.yellow >= 2) L.push({ id: `${pid}:k`, family, fixtureId: fid, type: 'jugador', label: `${nm}: ve tarjeta`, p: pp.card, detail: `${p.yellow} amarillas en ${p.apps} partidos` });
-        if (p.goals >= 2) L.push({ id: `${pid}:g`, family, fixtureId: fid, type: 'jugador', label: `${nm}: marca`, p: pp.scorer, detail: `${p.goals} goles en ${p.apps} partidos` });
+        if (p.shots) L.push({ id: `${pid}:s`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: 1+ remate`, p: shots1, detail: `${(pp.shots90).toFixed(1)} remates/90'` });
+        if (p.shotsOn) L.push({ id: `${pid}:t`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: 1+ tiro a puerta`, p: pp.sotOver05, detail: `${pp.sot90.toFixed(1)} a puerta/90'` });
+        if (p.yellow >= 2) L.push({ id: `${pid}:k`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: ve tarjeta`, p: pp.card, detail: `${p.yellow} amarillas en ${p.apps} partidos` });
+        if (p.goals >= 2) L.push({ id: `${pid}:g`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: marca`, p: pp.scorer, detail: `${p.goals} goles en ${p.apps} partidos` });
       }
     }
   }
@@ -73,7 +73,7 @@ export function legsFor(f: Fixture, a: Analysis, mk: Markets): Leg[] {
 }
 
 /** Arma la combinada: una selección por tipo y partido, la más cercana al objetivo del nivel. */
-export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; level: Level; perMatch: number; exclude: Set<string>; seed: number }): Leg[] {
+export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; level: Level; perMatch: number; exclude: Set<string>; seed: number; players?: string[] }): Leg[] {
   const target = LEVELS.find((l) => l.id === opts.level)!.target;
   const lo = target - 0.06, hi = Math.min(0.92, target + 0.1);
   // mejor línea por (partido, tipo): la más cercana al objetivo dentro de la banda
@@ -92,6 +92,14 @@ export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; l
   const out: Leg[] = [], perMatch = new Map<string, number>(), perType = new Map<MarketType, number>();
   const ok = (l: Leg) => (perMatch.get(l.fixtureId) || 0) < opts.perMatch && !out.some((o) => o.fixtureId === l.fixtureId && familyOf(o) === familyOf(l));
   const take = (l: Leg) => { out.push(l); perMatch.set(l.fixtureId, (perMatch.get(l.fixtureId) || 0) + 1); perType.set(l.type, (perType.get(l.type) || 0) + 1); };
+  // 0.º los jugadores elegidos entran siempre: su selección más cercana al objetivo (aunque quede fuera de la banda)
+  for (const name of opts.players || []) {
+    if (out.length >= opts.n) break;
+    const mine = all.filter((l) => l.player === name && !opts.exclude.has(l.id) && !out.some((o) => o.id === l.id))
+      .sort((x, y) => Math.abs(x.p - target) - Math.abs(y.p - target));
+    const extra = opts.seed > 1 && mine.length > 1 ? mine[Math.floor(rnd() * Math.min(3, mine.length))] : mine[0];
+    if (extra) { out.push(extra); perMatch.set(extra.fixtureId, (perMatch.get(extra.fixtureId) || 0) + 1); perType.set('jugador', (perType.get('jugador') || 0) + 1); }
+  }
   // 1.º cubrir cada tipo pedido; 2.º rellenar con lo mejor repartiendo tipos
   for (const t of opts.types) { if (out.length >= opts.n) break; const l = pool.find((x) => x.type === t && ok(x)); if (l) take(l); }
   while (out.length < opts.n) {

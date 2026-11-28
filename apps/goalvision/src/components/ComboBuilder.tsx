@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Copy, Minus, Plus, RefreshCw, Shuffle, X } from 'lucide-react';
+import { Copy, Minus, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import type { Fixture } from '../api';
 import { LEVELS, MARKET_TYPES, buildCombo, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
 import { Empty, Skeleton, fmtTime } from './ui';
@@ -10,12 +10,30 @@ const pc = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
 const odd = (p: number) => (p > 0 ? (1 / p).toFixed(2) : '—');
 
 type Props = {
-  sp: URLSearchParams; set: (k: string, v: string | null) => void;
+  sp: URLSearchParams; set: (k: string, v: string | null) => void; setMany: (o: Record<string, string | null>) => void;
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
+  leagues: { id: number; name: string; country: string; n: number }[];
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, fixtures, err, candidates, scoped, legs, done }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues }: Props) {
+  const players = (sp.get('jug') || '').split('|').filter(Boolean);
+  const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean);
+  const [pq, setPq] = useState('');
+  // jugadores disponibles (titulares habituales de los partidos analizados)
+  const playerOpts = useMemo(() => {
+    const m = new Map<string, string>();
+    allLegs.forEach((l) => { if (l.player && !m.has(l.player)) m.set(l.player, l.fixtureId); });
+    return [...m].map(([name, fid]) => ({ name, fid })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }, [allLegs]);
+  const playerFx = new Set(allLegs.filter((l) => l.player && players.includes(l.player)).map((l) => l.fixtureId));
+  // con jugador elegido y sin partido fijo, la combinada se centra en los partidos de esos jugadores
+  const legs = players.length && !sp.get('pt') && playerFx.size ? allLegs.filter((l) => playerFx.has(l.fixtureId)) : allLegs;
+  const addPlayer = (name: string) => {
+    const hit = playerOpts.find((o) => o.name.toLowerCase() === name.trim().toLowerCase());
+    if (!hit || players.includes(hit.name)) return;
+    set('jug', [...players, hit.name].join('|')); setPq('');
+  };
   const types = (sp.get('mk') ? sp.get('mk')!.split(',') : DEFAULT_TYPES).filter((t) => MARKET_TYPES.some((m) => m.id === t)) as MarketType[];
   const n = Math.max(1, Math.min(10, Number(sp.get('n') || 4)));
   const level = (LEVELS.some((l) => l.id === sp.get('nivel')) ? sp.get('nivel') : 'equilibrada') as Level;
@@ -26,7 +44,7 @@ export default function ComboBuilder({ sp, set, fixtures, err, candidates, scope
   const [copied, setCopied] = useState(false);
 
   const byId = useMemo(() => new Map((fixtures || []).map((f) => [String(f.id), f])), [fixtures]);
-  const combo = useMemo(() => (types.length ? buildCombo(legs, { types, n, level, perMatch, exclude, seed }) : []), [legs, types.join(','), n, level, perMatch, exclude, seed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const combo = useMemo(() => (types.length ? buildCombo(legs, { types, n, level, perMatch, exclude, seed, players }) : []), [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = comboProb(combo);
   const pending = scoped.length - done;
   const sameMatch = new Set(combo.map((l) => l.fixtureId)).size < combo.length;
@@ -40,13 +58,37 @@ export default function ComboBuilder({ sp, set, fixtures, err, candidates, scope
   return (
     <>
       <section className="pk-filters card cb-opts">
-        <div className="pk-field">
-          <span className="pk-lbl">Partido</span>
-          <select className="cb-select" value={matchSel} onChange={(e) => { set('pt', e.target.value || null); setExclude(new Set()); }}>
-            <option value="">Todos los partidos del filtro ({candidates.length})</option>
-            {candidates.map((f) => <option key={String(f.id)} value={String(f.id)}>{fmtTime(f.date)} · {f.home.name} - {f.away.name} ({f.league.name})</option>)}
-          </select>
+        <div className="cb-filters">
+          <label className="pk-field">
+            <span className="pk-lbl">Liga</span>
+            <select className="cb-select" value={leagueSel.length === 1 ? leagueSel[0] : ''} onChange={(e) => { setMany({ ligas: e.target.value || null, pt: null }); setExclude(new Set()); }}>
+              <option value="">{leagueSel.length > 1 ? `${leagueSel.length} ligas elegidas` : 'Todas las ligas'}</option>
+              {leagues.map((l) => <option key={l.id} value={String(l.id)}>{l.name} ({l.n})</option>)}
+            </select>
+          </label>
+          <label className="pk-field">
+            <span className="pk-lbl">Partido</span>
+            <select className="cb-select" value={matchSel} onChange={(e) => { set('pt', e.target.value || null); setExclude(new Set()); }}>
+              <option value="">Todos ({candidates.length})</option>
+              {candidates.map((f) => <option key={String(f.id)} value={String(f.id)}>{fmtTime(f.date)} · {f.home.name} - {f.away.name}</option>)}
+            </select>
+          </label>
+          <div className="pk-field">
+            <span className="pk-lbl">Jugador</span>
+            <form className="lp-search cb-player" onSubmit={(e) => { e.preventDefault(); addPlayer(pq); }}>
+              <Search size={17} />
+              <input list="cb-players" value={pq} onChange={(e) => { setPq(e.target.value); if (playerOpts.some((o) => o.name === e.target.value)) addPlayer(e.target.value); }}
+                placeholder={playerOpts.length ? `Ej. ${playerOpts[0].name}` : done < scoped.length ? 'Cargando jugadores…' : 'Sin datos de jugadores'} aria-label="Añadir jugador" disabled={!playerOpts.length} />
+              <datalist id="cb-players">{playerOpts.filter((o) => !players.includes(o.name)).map((o) => { const f = byId.get(o.fid); return <option key={o.name} value={o.name}>{f ? `${f.home.name} - ${f.away.name}` : ''}</option>; })}</datalist>
+            </form>
+          </div>
         </div>
+        {players.length > 0 && (
+          <div className="cb-chips">
+            {players.map((p) => <button key={p} className="cb-pchip" onClick={() => set('jug', players.filter((x) => x !== p).join('|') || null)} aria-label={`Quitar ${p}`}>{p}<X size={14} /></button>)}
+            {players.some((p) => !playerOpts.some((o) => o.name === p)) && done >= scoped.length && <small className="muted">Algún jugador no juega en los partidos filtrados.</small>}
+          </div>
+        )}
         <div className="pk-field">
           <span className="pk-lbl">Mercados</span>
           <div className="pk-seg">{MARKET_TYPES.map((m) => <button key={m.id} className={types.includes(m.id) ? 'on' : ''} aria-pressed={types.includes(m.id)} onClick={() => toggleType(m.id)}>{m.label}</button>)}</div>

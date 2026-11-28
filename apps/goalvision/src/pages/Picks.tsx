@@ -33,7 +33,8 @@ export default function Picks() {
   const team = sp.get('eq') || '';
   const myTeams = sp.get('mis') === '1';
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean).map(Number);
-  const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v == null || v === '') n.delete(k); else n.set(k, v); setSp(n, { replace: true }); };
+  const setMany = (o: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [k, v] of Object.entries(o)) { if (v == null || v === '') n.delete(k); else n.set(k, v); } setSp(n, { replace: true }); };
+  const set = (k: string, v: string | null) => setMany({ [k]: v });
 
   const favs = useFavs();
   const [fixtures, setFixtures] = useState<Fixture[] | null>(null);
@@ -61,14 +62,14 @@ export default function Picks() {
   const teamQ = norm(team) || team.trim().toLowerCase();
   const favTeamNames = favs.teams.map((t) => norm(t.name)).filter((t) => t.length > 2);
   const teamNames = useMemo(() => [...new Set(inRange.flatMap((f) => [f.home.name, f.away.name]))].sort((a, b) => a.localeCompare(b, 'es')), [inRange]);
-  const candidates = useMemo(() => inRange.filter((f) =>
+  const base = useMemo(() => inRange.filter((f) =>
     (!leagueSel.length || leagueSel.includes(f.league.id)) &&
     (!onlyFav || favs.hasLeague(f.league.id) || favs.matches.includes(f.id)) &&
     (!pending || !f.status.finished) &&
-    (mode !== 'combi' || !matchSel || String(f.id) === matchSel) &&
     (!teamQ || norm(f.home.name).includes(teamQ) || norm(f.away.name).includes(teamQ) || `${f.home.name} ${f.away.name}`.toLowerCase().includes(team.toLowerCase())) &&
     (!myTeams || [f.home.name, f.away.name].some((n) => favTeamNames.some((t) => t && (norm(n) === t || norm(n).includes(t) || t.includes(norm(n))))))
-  ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|'), mode, matchSel]); // eslint-disable-line react-hooks/exhaustive-deps
+  ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const candidates = useMemo(() => (mode === 'combi' && matchSel ? base.filter((f) => String(f.id) === matchSel) : base), [base, mode, matchSel]);
 
   // calcula probabilidades de los candidatos, 4 a la vez
   const todo = candidates.filter((f) => !probs.has(String(f.id)));
@@ -167,7 +168,7 @@ export default function Picks() {
       </section>
 
       {mode === 'combi' ? (
-        <ComboBuilder sp={sp} set={set} fixtures={fixtures} err={err} candidates={inRange.filter((f) => !pending || !f.status.finished)}
+        <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues}
           scoped={candidates} legs={candidates.flatMap((f) => probs.get(String(f.id))?.legs || [])} done={done} />
       ) : (<>
       <div className="pk-status">
