@@ -7,6 +7,7 @@ import { isLpLeague } from '../lib/extra';
 import { useMeta } from '../App';
 import { Avatar, Card, Crest, Empty, StatusBadge, fmtDate } from '../components/ui';
 import FavStar from '../components/FavStar';
+import { useUser } from '../lib/auth';
 import type { Fixture } from '../api';
 
 /** Tarjeta de equipo favorito con su próximo partido y el último resultado. */
@@ -41,11 +42,20 @@ function TeamCard({ t }: { t: FavTeam }) {
 export default function Favorites() {
   const favs = useFavs();
   const meta = useMeta();
+  const user = useUser();
+  if (!user) return (
+    <div className="page fav-page">
+      <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
+      <section className="card prof-auth"><div className="prof-hero-ico"><Star size={28} /></div><h1>Tus favoritos</h1>
+        <p className="muted">Entra en tu perfil para guardar jugadores, equipos, ligas y partidos favoritos. Cada persona tiene los suyos.</p>
+        <Link to="/perfil?next=%2Ffavoritos" className="prof-btn login">Entrar o crear perfil</Link></section>
+    </div>
+  );
   const leagues = favs.leagues.map((id) => meta?.leagues.find((l) => l.id === id) || favs.comps.find((c) => c.id === id)).filter(Boolean) as { id: number; name: string; country: string }[];
   return (
     <div className="page fav-page">
       <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
-      <section className="card comp-hero"><div><h1><Star size={22} /> Mis favoritos</h1><small className="muted">Toca la ⭐ en cualquier jugador, equipo o liga para guardarlo aquí. Se guarda en este navegador.</small></div></section>
+      <section className="card comp-hero"><div><h1><Star size={22} /> Mis favoritos</h1><small className="muted">Toca la ⭐ en cualquier jugador, equipo o liga para guardarlo aquí. Se guarda en tu perfil ({user.name}).</small></div></section>
       <Card title={`Jugadores (${favs.players.length})`} icon={<User size={16} />}>
         {favs.players.length === 0 ? <Empty>Busca un jugador arriba y pulsa la estrella en su ficha.</Empty> : (
           <div className="fav-grid">{favs.players.map((p) => (

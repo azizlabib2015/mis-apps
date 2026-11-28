@@ -5,7 +5,6 @@ import { motion } from 'framer-motion';
 import { api, type Fixture } from '../api';
 import { useMeta } from '../App';
 import { Crest, Empty, LiveDot, Skeleton, StatusBadge, fmtTime, teamColor } from '../components/ui';
-import { useLocal } from '../lib/useLocal';
 import { useFavs } from '../lib/favs';
 import { isLpLeague } from '../lib/extra';
 
@@ -33,7 +32,7 @@ export default function Home() {
   const favs = useFavs();
   const favLeagues = favs.leagues;
   const setFavLeagues = (next: number[]) => { const changed = next.length > favLeagues.length ? next.find((x) => !favLeagues.includes(x)) : favLeagues.find((x) => !next.includes(x)); if (changed != null) { const l = meta?.leagues.find((x) => x.id === changed); favs.toggleLeague(changed, isLpLeague(changed) && l ? { id: changed, name: l.name, country: l.country } : undefined); } };
-  const [favMatches, setFavMatches] = useLocal<(number | string)[]>('gv.favMatches', []);
+  const favMatches = favs.matches;
   const nav = useNavigate();
 
   useEffect(() => {
@@ -135,7 +134,7 @@ export default function Home() {
                   <div className={`mt ${f.away.winner ? 'win' : ''}`}><Crest team={f.away} size={22} /><span>{f.away.name}</span><b>{f.goals.away ?? ''}</b></div>
                 </div>
                 <div className="mrow-ht">{f.halftime && f.halftime.home != null ? <small>HT {f.halftime.home}-{f.halftime.away}</small> : null}</div>
-                <button className={`star ${favMatches.includes(f.id) ? 'on' : ''}`} onClick={(e) => { e.preventDefault(); setFavMatches(toggle(favMatches, f.id)); }}><Star size={15} /></button>
+                <button className={`star ${favMatches.includes(f.id) ? 'on' : ''}`} onClick={(e) => { e.preventDefault(); favs.toggleMatch(f.id); }}><Star size={15} /></button>
                 <span className="mrow-go">Analizar <ChevronRight size={14} /></span>
               </Link>
             ))}

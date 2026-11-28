@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { BrowserRouter as Router, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { track } from './lib/track';
 
 function PageTracker() { const loc = useLocation(); useEffect(() => { if (!loc.pathname.startsWith('/match/') && !loc.pathname.startsWith('/jugador/')) track('view'); }, [loc.pathname]); return null; }
@@ -60,7 +60,14 @@ export default function App() {
 /** Botón de perfil de la cabecera: icono del usuario o "Entrar". */
 function ProfileButton() {
   const user = useUser();
+  const nav = useNavigate();
+  const loc = useLocation();
   useEffect(() => { refreshSession(); }, []);
+  // Al pulsar una ⭐ sin perfil: se abre "Entrar" y luego se vuelve a la misma pantalla
+  useEffect(() => {
+    const go = () => nav(`/perfil?next=${encodeURIComponent(loc.pathname + loc.search)}&fav=1`);
+    window.addEventListener('gv:need-login', go); return () => window.removeEventListener('gv:need-login', go);
+  }, [nav, loc]);
   return user ? <Link to="/perfil" className="prof-btn" title={`Perfil de ${user.name}`}><ProfileBadge avatar={user.avatar} name={user.name} size={30} /><span className="hide-m">{user.name}</span></Link>
     : <Link to="/perfil" className="prof-btn login">Entrar</Link>;
 }

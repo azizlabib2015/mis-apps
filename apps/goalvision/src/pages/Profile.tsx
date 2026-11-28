@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, KeyRound, LogOut, Shield, Star, Trophy, User as UserIcon } from 'lucide-react';
 import { login, logout, register, updateProfile, useUser } from '../lib/auth';
 import { useFavs } from '../lib/favs';
@@ -23,10 +23,13 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [newPin, setNewPin] = useState('');
+  const [sp] = useSearchParams();
+  const nav = useNavigate();
+  const next = sp.get('next');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(null);
-    try { if (mode === 'login') await login(name, pin); else await register(name, pin, avatar); setPin(''); }
+    try { if (mode === 'login') await login(name, pin); else await register(name, pin, avatar); setPin(''); if (next && next.startsWith('/')) nav(next); }
     catch (err) { setMsg({ ok: false, t: (err as Error).message }); }
     finally { setBusy(false); }
   };
@@ -37,6 +40,7 @@ export default function Profile() {
       <section className="card prof-auth">
         <div className="prof-hero-ico"><UserIcon size={30} /></div>
         <h1>{mode === 'login' ? 'Entra en tu perfil' : 'Crea tu perfil'}</h1>
+        {sp.get('fav') && <p className="need-login">⭐ Para guardar favoritos necesitas entrar en tu perfil (o crear uno, es un momento).</p>}
         <p className="muted">Cada persona tiene su perfil con sus jugadores, equipos y ligas favoritos. Lo verás igual en el móvil y en el ordenador.</p>
         <div className="seg">
           <button className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>Entrar</button>
@@ -52,7 +56,6 @@ export default function Profile() {
           )}
           {msg && <p className={msg.ok ? 'ok-msg' : 'err-msg'}>{msg.t}</p>}
           <button className="btn-primary" disabled={busy || name.trim().length < 2 || pin.length < 4}>{busy ? '…' : mode === 'login' ? 'Entrar' : 'Crear perfil'}</button>
-          {mode === 'register' && <p className="muted small">Los favoritos que ya tengas en este navegador pasan a tu perfil nuevo.</p>}
         </form>
       </section>
     </div>

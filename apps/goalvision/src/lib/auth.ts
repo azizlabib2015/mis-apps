@@ -1,12 +1,13 @@
 // Perfil de cada persona: nombre + PIN. Los favoritos se guardan en su perfil (D1) y se sincronizan solos.
 import { useSyncExternalStore } from 'react';
-import { exportFavs, importFavs, onFavsChange } from './favs';
+import { exportFavs, importFavs, onFavsChange, setFavGuard } from './favs';
 
 export type User = { id: string; name: string; avatar: string | null; createdAt: number };
 type Session = { token: string; user: User } | null;
 const KEY = 'gv.session';
 let session: Session = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } })();
 const subs = new Set<() => void>();
+setFavGuard(() => !!session);
 const emit = () => subs.forEach((f) => f());
 function setSession(s: Session) { session = s; try { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* */ } emit(); }
 
@@ -18,6 +19,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 }
 
 // ---- sincronización: cada cambio de favoritos se sube al perfil (agrupado) ----
+if (!session) { try { if (localStorage.getItem('gv.favPlayers') || localStorage.getItem('gv.favTeams')) importFavs(null); } catch { /* */ } }
 let applying = false; let timer: ReturnType<typeof setTimeout> | null = null;
 onFavsChange(() => {
   if (!session || applying) return;
