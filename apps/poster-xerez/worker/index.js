@@ -28,25 +28,16 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
-    if (url.pathname === '/api/diag') { // diagnóstico temporal de fuentes de datos
-      const out = {};
-      const urls = [
-        'https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/calendario',
-        'https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/clasificacion',
-        'https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/plantilla',
-        'https://api.sofascore.com/api/v1/search/all?q=xerez%20deportivo',
-        'https://www.besoccer.com/team/xerez-deportivo-f-c',
-      ];
-      for (const u of urls) {
-        try {
-          const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'text/html,application/json,*/*', 'Accept-Language': 'es-ES,es;q=0.9' } });
-          const t = await r.text();
-          const imgs = [...t.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]).filter((x) => /escud|shield|logo|team/i.test(x)).slice(0, 6);
-          const i = t.search(/Utrera/);
-          out[u] = { status: r.status, type: r.headers.get('content-type'), len: t.length, title: (t.match(/<title>([^<]*)/) || [])[1], imgs, near: i >= 0 ? t.slice(Math.max(0, i - 400), i + 300).replace(/\s+/g, ' ') : t.slice(0, 300) };
-        } catch (e) { out[u] = { error: e.message }; }
-      }
-      return new Response(JSON.stringify(out, null, 1), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    if (url.pathname === '/api/diag') { // diagnóstico temporal: estructura de futbolme
+      const u = 'https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/calendario';
+      const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'text/html', 'Accept-Language': 'es-ES,es;q=0.9' } });
+      const t = await r.text();
+      const ld = [...t.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)].map((m) => { try { const j = JSON.parse(m[1]); return Array.isArray(j) ? j.map((x) => x['@type']) : j['@type']; } catch { return 'bad'; } });
+      const props = [...t.matchAll(/itemprop="([a-zA-Z]+)"(?:\s+content="([^"]*)")?/g)].slice(0, 40).map((m) => `${m[1]}=${(m[2] || '').slice(0, 60)}`);
+      const i = t.indexOf('Utrera'); const seg = t.slice(Math.max(0, i - 1500), i + 1500);
+      const tags = [...seg.matchAll(/<([a-z0-9]+)([^>]*)>/g)].map((m) => `${m[1]}${(m[2].match(/class="([^"]*)"/) || [])[1] ? '.' + m[2].match(/class="([^"]*)"/)[1].replace(/\s+/g, '.') : ''}`).slice(0, 80);
+      const texts = seg.replace(/<[^>]+>/g, '|').replace(/\s+/g, ' ').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 60);
+      return new Response(JSON.stringify({ status: r.status, ld, props, tags, texts }, null, 1), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     }
 
     const lp = url.pathname.match(/^\/api\/lp\/(.+)$/);
