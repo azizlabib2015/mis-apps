@@ -1000,3 +1000,20 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .ask-you { margin: 0; font-size: 14px; color: var(--muted); font-style: italic; }
 .ask-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ask-chips span { padding: 4px 10px; border-radius: 99px; background: rgba(92,200,255,.12); color: var(--cyan); font-size: 13px; font-weight: 600; }
+
+/* ===== Invitación a crear perfil ===== */
+.gate { max-width: 560px; margin: 8px auto 20px; padding: 24px 20px; text-align: center; display: grid; gap: 12px; justify-items: center; border-color: rgba(255,198,41,.35); }
+.gate-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: rgba(255,198,41,.14); color: var(--lime); }
+.gate h2 { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 26px; }
+.gate p { margin: 0; max-width: 46ch; line-height: 1.5; font-size: 14.5px; }
+.gate-list { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 8px; text-align: left; }
+.gate-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.gate-list svg { flex: none; color: var(--cyan); margin-top: 2px; }
+.gate-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; margin-top: 4px; }
+.gate-actions .btn-primary { margin: 0; min-height: 46px; padding: 0 22px; }
+.gate-mini { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; background: rgba(255,198,41,.08); border: 1px dashed rgba(255,198,41,.45); color: var(--text); text-decoration: none; text-align: left; }
+.gate-mini > svg { flex: none; color: var(--lime); }
+.gate-mini span { flex: 1; display: grid; min-width: 0; }
+.gate-mini b { font-size: 14.5px; } .gate-mini small { color: var(--muted); font-size: 12.5px; }
+.gate-mini em { flex: none; font-style: normal; font-weight: 700; font-size: 13px; padding: 7px 12px; border-radius: 99px; background: var(--lime); color: #0a1530; }
+.hero-model .gate-mini { margin-top: 4px; }

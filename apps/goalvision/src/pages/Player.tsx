@@ -1,3 +1,4 @@
+import { MemberGate, useMember } from '../components/MemberGate';
 import { DataTable } from '../components/DataTable';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -17,6 +18,8 @@ const fmtN = (n: number) => n.toLocaleString('es-ES');
 
 /** Probabilidades para el próximo partido a partir del ritmo por minuto. */
 function Props({ goals, assists, yellow, minutes, expMin, note }: { goals: number; assists: number | null; yellow: number; minutes: number; expMin: number; note: string }) {
+  const member = useMember();
+  if (!member) return <MemberGate compact title="Probabilidades del jugador" text="Marca, asiste o ve tarjeta: crea tu perfil para verlas" />;
   const P = (v: number) => (minutes ? 1 - Math.exp(-(v / minutes) * expMin) : 0);
   const items = [{ label: 'Marca', p: P(goals), color: 'var(--lime)' }, ...(assists != null ? [{ label: 'Da asistencia', p: P(assists), color: 'var(--cyan)' }, { label: 'Marca o asiste', p: P(goals + assists), color: 'var(--violet)' }] : []), { label: 'Ve tarjeta', p: P(yellow), color: 'var(--amber)' }];
   return (

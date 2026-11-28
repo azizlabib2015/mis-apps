@@ -5,6 +5,8 @@ import { api, type Fixture } from '../api';
 import { buildMarkets } from '../lib/model';
 import { legsFor, type Leg } from '../lib/combo';
 import ComboBuilder from '../components/ComboBuilder';
+import { MemberGate, useMember } from '../components/MemberGate';
+import { getPref, setPref } from '../lib/auth';
 import { useFavs } from '../lib/favs';
 import { parseIntent, resolveEntities, type Intent } from '../lib/comboPrompt';
 import { MARKET_TYPES } from '../lib/combo';
@@ -19,7 +21,21 @@ const HOURS = Array.from({ length: 25 }, (_, i) => i);
 const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(fc|cf|cd|ud|sd|rcd|club|deportivo|futbol|real)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 const EXAMPLES = ['Combinada segura de córners y tarjetas para hoy de 16 a 20', 'Tiros a puerta y remates del Betis', 'Cuota 5 con partidos de LaLiga esta noche', 'Triple arriesgada de goles y ambos marcan mañana por la tarde'];
 
+const PREF_KEYS = ['de', 'a', 'mk', 'n', 'nivel', 'pm', 'pend'] as const;
+
 export default function Picks() {
+  const member = useMember();
+  if (!member) return (
+    <div className="page picks-page">
+      <Link to="/" className="back"><ArrowLeft size={16} />Partidos</Link>
+      <header className="lp-head"><h1>Combinadas</h1></header>
+      <MemberGate title="Las combinadas son para perfiles" text="Crea tu perfil gratis para armar combinadas de goles, córners, tarjetas, remates y tiros a puerta, o pedirlas con tus palabras." />
+    </div>
+  );
+  return <PicksInner />;
+}
+
+function PicksInner() {
   const [sp, setSp] = useSearchParams();
   const today = iso(new Date());
   const date = sp.get('date') || today;
@@ -32,6 +48,13 @@ export default function Picks() {
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean).map(Number);
   const setMany = (o: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [k, v] of Object.entries(o)) { if (v == null || v === '') n.delete(k); else n.set(k, v); } setSp(n, { replace: true }); };
   const set = (k: string, v: string | null) => setMany({ [k]: v });
+  // Preferencias del perfil: si entras sin filtros, se recupera tu última configuración; cada cambio se guarda
+  useEffect(() => {
+    const saved = getPref<Record<string, string>>('combo');
+    if (saved && !PREF_KEYS.some((k) => sp.has(k))) setMany(Object.fromEntries(PREF_KEYS.map((k) => [k, saved[k] ?? null])));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const prefSig = PREF_KEYS.map((k) => sp.get(k) ?? '').join('|');
+  useEffect(() => { setPref('combo', Object.fromEntries(PREF_KEYS.filter((k) => sp.has(k)).map((k) => [k, sp.get(k)]))); }, [prefSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const favs = useFavs();
   const [fixtures, setFixtures] = useState<Fixture[] | null>(null);

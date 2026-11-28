@@ -1,3 +1,4 @@
+import { MemberGate, useMember } from '../components/MemberGate';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Activity, CalendarDays, ListFilter, ChevronLeft, ChevronRight, Flame, MapPin, Radio, Star, Target, Trophy, X, Zap } from 'lucide-react';
@@ -16,6 +17,7 @@ export const flagOf = (c: string) => countryEs(c);
 type Filter = 'all' | 'live' | 'upcoming' | 'finished' | 'fav';
 
 export default function Home() {
+  const member = useMember();
   const meta = useMeta();
   const [sp, setSp] = useSearchParams();
   const today = iso(new Date());
@@ -122,7 +124,9 @@ export default function Home() {
           <label className="ds-cal"><CalendarDays size={16} /><input type="date" value={date} onChange={(e) => e.target.value && setSp({ date: e.target.value })} /></label>
         </div>
 
-        <Link to={`/combinadas${date !== today ? `?date=${date}` : ''}`} className="home-picks"><Target size={20} /><span><b>Combinadas</b><small>Pídela con tus palabras o filtra por horas, liga, partido y jugador</small></span><ChevronRight size={18} /></Link>
+        {member ? (
+          <Link to={`/combinadas${date !== today ? `?date=${date}` : ''}`} className="home-picks"><Target size={20} /><span><b>Combinadas</b><small>Pídela con tus palabras o filtra por horas, liga, partido y jugador</small></span><ChevronRight size={18} /></Link>
+        ) : <MemberGate compact title="Combinadas y pronósticos" text="Crea tu perfil gratis para verlos" />}
         {featured && <Featured f={featured} onOpen={() => nav(`/match/${featured.id}`)} />}
 
         <div className="filters">

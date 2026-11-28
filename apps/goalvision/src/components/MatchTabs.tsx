@@ -6,6 +6,7 @@ import { Bar, BarChart, Legend, PolarAngleAxis, PolarGrid, Radar, RadarChart, Re
 import { motion } from 'framer-motion';
 import { api, type BookOdds, type Analysis, type Fixture, type LineupPlayer, type MatchDetail, type PlayerLine, type PlayerSeason, type Recent, type TeamProfile } from '../api';
 import { buildMarkets, fairOdd, pct, playerProps, topPicks, type Insight, type Markets } from '../lib/model';
+import { MemberGate, useMember } from './MemberGate';
 import { Avatar, Card, Crest, Empty, FormPills, Ring, StatBar, fmtDate, teamColor } from './ui';
 import { useLocal, useIsMobile } from '../lib/useLocal';
 import { useTicket } from '../lib/ticket';
@@ -464,7 +465,8 @@ export function PlayerModal({ id, name, photo, season, match, starter, fixtureId
   useEffect(() => { api.player(id, season, fixtureId).then(setP).catch((e) => setErr(e.message)); }, [id, season, fixtureId]);
   const full = fmId ?? p?.fmId ?? (p?.lpId ? `lp_${p.lpId}` : null);
   const c = p?.competitions.reduce((acc, x) => ({ ...x, apps: acc.apps + x.apps, minutes: acc.minutes + x.minutes, goals: acc.goals + x.goals, assists: acc.assists + x.assists, shots: acc.shots + x.shots, shotsOn: acc.shotsOn + x.shotsOn, yellow: acc.yellow + x.yellow, red: acc.red + x.red, keyPasses: acc.keyPasses + x.keyPasses, tackles: acc.tackles + x.tackles, foulsCommitted: acc.foulsCommitted + x.foulsCommitted, foulsDrawn: acc.foulsDrawn + x.foulsDrawn }));
-  const props = c ? playerProps(c, starter === false ? 25 : 78, 1) : null;
+  const member = useMember();
+  const props = c && member ? playerProps(c, starter === false ? 25 : 78, 1) : null;
   return createPortal(
     <div className="modal-bg" onClick={onClose}>
       <motion.div className="modal" onClick={(e) => e.stopPropagation()} initial={{ opacity: 0, y: 20, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}>
@@ -480,6 +482,7 @@ export function PlayerModal({ id, name, photo, season, match, starter, fixtureId
             <div className="pm-kpis">
               {[['Partidos', c.apps], ['Minutos', c.minutes], ['Goles', c.goals], ['Asist.', c.assists], ['Tiros/90', c.minutes ? ((c.shots / c.minutes) * 90).toFixed(1) : '—'], ['A puerta/90', c.minutes ? ((c.shotsOn / c.minutes) * 90).toFixed(1) : '—'], ['Amarillas', c.yellow], ['Rojas', c.red], ['Faltas com.', c.foulsCommitted], ['Faltas rec.', c.foulsDrawn]].map(([l, v]) => <div key={String(l)}><b>{v}</b><small>{l}</small></div>)}
             </div>
+            {!member && <MemberGate compact title="Probabilidades del jugador" text="Marca, tiro a puerta o tarjeta: crea tu perfil para verlas" />}
             {props && (
               <div className="pm-props">
                 <h4>Probabilidades para este partido <small className="muted">({starter === false ? 'suplente ~25 min' : 'titular ~78 min'})</small></h4>

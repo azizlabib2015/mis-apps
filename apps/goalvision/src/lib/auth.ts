@@ -18,19 +18,38 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   return j as T;
 }
 
-// ---- sincronización: cada cambio de favoritos se sube al perfil (agrupado) ----
+// ---- preferencias del perfil (p. ej. la última configuración de la combinada) ----
+type Prefs = Record<string, unknown>;
+const PKEY = 'gv.prefs';
+let prefs: Prefs = (() => { try { return JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch { return {}; } })();
+const savePrefsLocal = () => { try { localStorage.setItem(PKEY, JSON.stringify(prefs)); } catch { /* */ } };
+export const getPref = <T,>(k: string): T | undefined => prefs[k] as T | undefined;
+export function setPref(k: string, v: unknown) {
+  if (JSON.stringify(prefs[k]) === JSON.stringify(v)) return;
+  prefs = { ...prefs, [k]: v }; savePrefsLocal(); scheduleSync();
+}
+
+// ---- sincronización: cada cambio de favoritos o preferencias se sube al perfil (agrupado) ----
 if (!session) { try { if (localStorage.getItem('gv.favPlayers') || localStorage.getItem('gv.favTeams')) importFavs(null); } catch { /* */ } }
 let applying = false; let timer: ReturnType<typeof setTimeout> | null = null;
-onFavsChange(() => {
+function scheduleSync() {
   if (!session || applying) return;
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => { call('/api/me', 'PUT', { data: exportFavs() }).catch(() => {}); }, 800);
-});
-function apply(data: unknown) { applying = true; try { importFavs((data as Parameters<typeof importFavs>[0]) || null); } finally { applying = false; } }
+  timer = setTimeout(() => { call('/api/me', 'PUT', { data: { ...exportFavs(), prefs } }).catch(() => {}); }, 800);
+}
+onFavsChange(scheduleSync);
+function apply(data: unknown) {
+  applying = true;
+  try {
+    importFavs((data as Parameters<typeof importFavs>[0]) || null);
+    const p = (data as { prefs?: Prefs } | null)?.prefs;
+    prefs = p && typeof p === 'object' ? p : data ? prefs : {}; savePrefsLocal();
+  } finally { applying = false; }
+}
 
 type AuthResp = { token: string; user: User; data: unknown };
 export async function register(name: string, pin: string, avatar: string) {
-  const r = await call<AuthResp>('/api/auth/register', 'POST', { name, pin, avatar, data: exportFavs() }); // se lleva los favoritos que ya tenía en este navegador
+  const r = await call<AuthResp>('/api/auth/register', 'POST', { name, pin, avatar, data: { ...exportFavs(), prefs } }); // se lleva los favoritos que ya tenía en este navegador
   setSession({ token: r.token, user: r.user });
 }
 export async function login(name: string, pin: string) {

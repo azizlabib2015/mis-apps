@@ -12,6 +12,7 @@ import { backfillLeague, refereeStats, type BackfillProgress, type RefStats } fr
 import { CardIcon, GoalIcon } from '../components/Icons';
 // @ts-expect-error módulo JS
 import { backfillReferees as lpBackfill } from '../data/lapreferente.js';
+import { MemberGate, useMember } from '../components/MemberGate';
 import { SummaryTab, FoulsTab, MarketsTab, StatsTab, EventsTab, LineupsTab, PlayersTab, MinutesTab, H2HTab, TableTab } from '../components/MatchTabs';
 
 const TABS = [
@@ -19,6 +20,7 @@ const TABS = [
   ['alineaciones', 'Alineaciones', Shirt], ['jugadores', 'Jugadores', Users], ['faltas', 'Faltas', Hand], ['arbitro', 'Árbitro', Gavel], ['minutos', 'Minutos', Clock3], ['h2h', 'H2H', History], ['tabla', 'Clasificación', ListOrdered],
 ] as const;
 export type TabKey = (typeof TABS)[number][0];
+const BET_TABS: TabKey[] = ['resumen', 'mercados', 'faltas'];
 
 /** Enlace a la ficha del equipo según la fuente del partido. */
 function teamHref(f: MatchDetail['fixture'], teamId: number) {
@@ -32,7 +34,9 @@ export default function Match() {
   const [m, setM] = useState<MatchDetail | null>(null);
   const [a, setA] = useState<Analysis | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabKey>('resumen');
+  const member = useMember();
+  const [tab, setTab] = useState<TabKey>(member ? 'resumen' : 'eventos');
+  useEffect(() => { if (!member && BET_TABS.includes(tab)) setTab('eventos'); }, [member, tab]);
 
   useEffect(() => {
     let alive = true; setM(null); setA(null); setErr(null);
@@ -122,7 +126,9 @@ export default function Match() {
             <ul className="scorers">{side(f.away.id).map((s, i) => <li key={i} className={s.k}>{s.k === 'g' ? <GoalIcon size={12} /> : <CardIcon red sm />} {s.txt}</li>)}</ul>
           </div>
         </div>
-        {mk ? (
+        {!member ? (
+          <div className="hero-model"><MemberGate compact title="Probabilidades y mercados" text="Crea tu perfil para ver quién es favorito, mercados y cuotas justas" /></div>
+        ) : mk ? (
           <div className="hero-model">
             <div className="hm-label"><Gauge size={14} />{mk.live ? <>Modelo en vivo <LiveDot /></> : 'Probabilidad del modelo'}</div>
             <ProbTriple p1={mk.p1} pX={mk.pX} p2={mk.p2} labels={[f.home.name, 'Empate', f.away.name]} />
@@ -132,7 +138,7 @@ export default function Match() {
       </motion.section>
 
       <nav className="tabs">
-        {TABS.map(([k, label, Icon]) => (
+        {TABS.filter(([k]) => member || !BET_TABS.includes(k)).map(([k, label, Icon]) => (
           <button key={k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
             <Icon size={15} />{label}{tab === k && <motion.span layoutId="tabline" className="tabline" />}
           </button>
@@ -149,7 +155,7 @@ export default function Match() {
               {tab === 'stats' && <StatsTab m={m} a={a} />}
               {tab === 'eventos' && <EventsTab m={m} />}
               {tab === 'alineaciones' && <LineupsTab m={m} a={a} />}
-              {tab === 'jugadores' && <PlayersTab m={m} mk={mk} />}
+              {tab === 'jugadores' && <PlayersTab m={m} mk={member ? mk : null} />}
               {tab === 'minutos' && a && <MinutesTab a={a} />}
               {tab === 'faltas' && a && mk && <FoulsTab m={m} a={a} mk={mk} />}
               {tab === 'h2h' && a && <H2HTab a={a} />}

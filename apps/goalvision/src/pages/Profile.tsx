@@ -16,7 +16,7 @@ export function ProfileBadge({ avatar, name, size = 34 }: { avatar?: string | nu
 export default function Profile() {
   const user = useUser();
   const favs = useFavs();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(() => (new URLSearchParams(window.location.search).get('nuevo') === '1' ? 'register' : 'login'));
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [avatar, setAvatar] = useState(AVATARS[0]);
