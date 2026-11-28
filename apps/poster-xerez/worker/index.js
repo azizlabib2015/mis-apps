@@ -29,15 +29,20 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/diag') { // diagnóstico temporal: estructura de futbolme
-      const u = 'https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/calendario';
-      const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'text/html', 'Accept-Language': 'es-ES,es;q=0.9' } });
-      const t = await r.text();
-      const ld = [...t.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)].map((m) => { try { const j = JSON.parse(m[1]); return Array.isArray(j) ? j.map((x) => x['@type']) : j['@type']; } catch { return 'bad'; } });
-      const props = [...t.matchAll(/itemprop="([a-zA-Z]+)"(?:\s+content="([^"]*)")?/g)].slice(0, 40).map((m) => `${m[1]}=${(m[2] || '').slice(0, 60)}`);
-      const i = t.indexOf('Utrera'); const seg = t.slice(Math.max(0, i - 1500), i + 1500);
-      const tags = [...seg.matchAll(/<([a-z0-9]+)([^>]*)>/g)].map((m) => `${m[1]}${(m[2].match(/class="([^"]*)"/) || [])[1] ? '.' + m[2].match(/class="([^"]*)"/)[1].replace(/\s+/g, '.') : ''}`).slice(0, 80);
-      const texts = seg.replace(/<[^>]+>/g, '|').replace(/\s+/g, ' ').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 60);
-      return new Response(JSON.stringify({ status: r.status, ld, props, tags, texts }, null, 1), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+      const H = { headers: { 'User-Agent': UA, Accept: 'text/html', 'Accept-Language': 'es-ES,es;q=0.9' } };
+      const shape = (seg) => ({
+        tags: [...seg.matchAll(/<([a-z0-9]+)([^>]*)>/g)].map((m) => { const c = (m[2].match(/class="([^"]*)"/) || [])[1]; const src = (m[2].match(/(?:src|href)="([^"]*)"/) || [])[1]; return `${m[1]}${c ? '.' + c.trim().replace(/\s+/g, '.') : ''}${src ? ' ' + src.slice(0, 70) : ''}`; }).slice(0, 70),
+        texts: seg.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, '|').replace(/\s+/g, ' ').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 50),
+      });
+      const out = {};
+      const cal = await (await fetch('https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/calendario', H)).text();
+      const i = cal.indexOf('Xerez Deportivo FC - CD Pozoblanco'); const st = cal.lastIndexOf('cajaPartido', i); const en = cal.indexOf('cajaPartido', i + 50);
+      out.partido = shape(cal.slice(st - 20, en));
+      const tor = await (await fetch('https://futbolme.com/resultados-directo/torneo/tercera-federacion-grupo-10/3080/', H)).text();
+      const k = tor.indexOf('Dos Hermanas'); out.tablaAntes = shape(tor.slice(Math.max(0, k - 2500), k)); out.tabla = shape(tor.slice(k - 300, k + 1500));
+      const pl = await (await fetch('https://futbolme.com/resultados-directo/equipo/xerez-deportivo-fc/13042/plantilla', H)).text();
+      const q = pl.search(/Rub[eé]n/); out.plantilla = q >= 0 ? shape(pl.slice(q - 1500, q + 1500)) : { nada: true, len: pl.length };
+      return new Response(JSON.stringify(out, null, 1), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     }
 
     const lp = url.pathname.match(/^\/api\/lp\/(.+)$/);
