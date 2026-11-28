@@ -57,7 +57,8 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const total = comboProb(combo);
   useEffect(() => { onResult?.({ count: combo.length, odd: total > 0 ? 1 / total : 0, p: total, pending: scoped.length - done > 0 }); }, [combo.length, total, scoped.length, done]); // eslint-disable-line react-hooks/exhaustive-deps
   // Simulador: importe + cuota real de tu casa en cada selección (si no la pones, se usa la justa)
-  const [stake, setStakeS] = useState<string>(() => String(getPref<number>('stake') ?? 10));
+  const [stake, setStakeS] = useState<string>(() => sp.get('imp') || String(getPref<number>('stake') ?? 10));
+  useEffect(() => { const v = sp.get('imp'); if (v) { setStakeS(v); const n = Number(v); if (n > 0) setPref('stake', n); } }, [sp.get('imp')]); // eslint-disable-line react-hooks/exhaustive-deps
   const [myOdds, setMyOdds] = useState<Record<string, string>>({});
   const num = (x: string) => { const v = Number(String(x).replace(',', '.')); return Number.isFinite(v) && v > 1 ? v : null; };
   const legOdd = (l: Leg) => num(myOdds[l.id] || '') ?? 1 / l.p;

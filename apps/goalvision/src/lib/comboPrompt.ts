@@ -5,7 +5,7 @@ import { LEVELS, type Level, type MarketType } from './combo';
 export const nrm = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** Arregla faltas típicas de escribir rápido o dictar por voz antes de interpretar. */
 export function fixTypos(raw: string) {
-  let t = ` ${nrm(raw).replace(/[¿?¡!.,;:()"']/g, ' ').replace(/\s+/g, ' ')} `;
+  let t = ` ${nrm(raw).replace(/[¿?¡!,;()"']/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/\s+/g, ' ')} `;
   const R: [RegExp, string][] = [
     [/ (code|codes|coda|couta|cuta|quota|kuota|cota|cotas|cuotas|cuote) /g, ' cuota '],
     [/ (compartidos?|con partido|compartid) /g, ' con partidos '],
@@ -16,7 +16,8 @@ export function fixTypos(raw: string) {
     [/ (tarjeta|targeta|targetas|amarilla|amarillas) /g, ' tarjetas '],
     [/ (tiro|tiros) a porteria /g, ' tiros a puerta '], [/ disparos? a puerta /g, ' tiros a puerta '], [/ disparos? /g, ' remates '],
     [/ over /g, ' mas de '], [/ under /g, ' menos de '],
-    [/ (selecion|seleciones|seleccion|elecciones|patas|eventos|picks?) /g, ' selecciones '],
+    [/ (selecion|seleciones|seleccion|seleccione|selecione|seleccionadas?|seleccionados?|selecionadas?|elecciones|patas|eventos|picks?|apuestas) /g, ' selecciones '],
+    [/ (limite|limites) /g, ' limite '], [/ (maximo|max|como maximo|hasta) (\d+|una|uno|dos|tres) por partido /g, ' $2 por partido '],
     [/ (combi|conbinada|combinado|combinacion) /g, ' combinada '],
     [/ esta tarde /g, ' por la tarde '], [/ (esta noche|de noche) /g, ' por la noche '],
   ];
@@ -43,8 +44,10 @@ const WEEK = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 's
 
 export type Intent = {
   date?: string; from?: number; to?: number; types?: MarketType[]; n?: number; level?: Level; pm?: number; odds?: number;
+  stake?: number; mine?: boolean; favLeagues?: boolean; live?: boolean; fresh?: boolean;
   understood: string[];
 };
+const NW = '(\\d+|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)';
 
 /** Parte general: día, horas, mercados, tamaño, riesgo. */
 export function parseIntent(raw: string, now = new Date()): Intent {
@@ -89,14 +92,30 @@ export function parseIntent(raw: string, now = new Date()): Intent {
   if (/ (goles|gol |over|under|mas de \d+[.,]?\d* goles|menos de \d+[.,]?\d* goles)/.test(t)) add('goles');
   if (/ (gana|ganador|ganar|victoria|resultado|1x2|quien gana|favorito|empate|doble oportunidad)/.test(t)) add('resultado');
   if (/ (jugador|jugadores|goleador|marcador|que marque|anotador)/.test(t)) add('jugador');
-  if (types.length) { out.types = types; }
+  if (types.length) out.types = types;
 
-  // Tamaño de la combinada
-  if ((m = t.match(/ (\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) (selecciones|apuestas|picks|eventos|partidos|patas|mercados)/))) out.n = num(m[1]);
-  else if ((m = t.match(/ (?:combinada|combi) de (\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) /))) out.n = num(m[1]);
+  // Tamaño de la combinada: «7 selecciones», «selecciones 6», «combinada de/con 5», «con 5», «triple»…
+  const NOTN = '(?! ?(?:€|euros?|eur|pavos|por partido|goles|gol|corners|tarjetas|remates|tiros|cuota|horas?|h |:))';
+  // quitamos horas, cuota e importes para no confundir números
+  const tn = t.replace(new RegExp(` (?:de|entre)(?: las?)? ${H} (?:a|y|hasta)(?: las?)? ${H}`, 'g'), ' ').replace(new RegExp(` (?:desde|a partir de|hasta|antes de|a|de) las? ${H}`, 'g'), ' ').replace(/ cuota (?:de |a )?\d+(?:[.,]\d+)? /g, ' ').replace(/ \d+(?:[.,]\d+)? ?(?:€|euros?|eur) /g, ' ').replace(/\s+/g, ' ');
+  if ((m = tn.match(new RegExp(` ${NW} selecciones `)))) out.n = num(m[1]);
+  else if ((m = tn.match(new RegExp(` selecciones (?:de |con )?${NW} `)))) out.n = num(m[1]);
+  else if ((m = tn.match(new RegExp(` combinada (?:de |con )?${NW} ${NOTN}`)))) out.n = num(m[1]);
+  else if ((m = ` ${tn} `.match(new RegExp(` (?:con|de) ${NW} ${NOTN}`)))) out.n = num(m[1]);
   else if (/ triple /.test(t)) out.n = 3;
   else if (/ doble /.test(t) && !/ doble oportunidad /.test(t)) out.n = 2;
   if (out.n) { out.n = Math.max(1, Math.min(10, out.n)); say(`${out.n} selecciones`); }
+
+  // Por partido: «2 por partido», «una por partido», «sin límite», «mismo partido»
+  if ((m = t.match(new RegExp(` ${NW} por partido `)))) out.pm = Math.min(10, num(m[1]) || 1);
+  else if (/ (sin limite|todas las que quieras por partido|las que sean por partido) /.test(t)) out.pm = 10;
+  // Importe: «10 €», «20 euros», «apuesto 15»
+  if ((m = t.match(/ (\d+(?:[.,]\d+)?) ?(?:€|euros?|eur|pavos|napos) /)) || (m = t.match(/ (?:apuesto|apostar|apuesta de|meto|meter) (\d+(?:[.,]\d+)?) /))) { out.stake = Number(m[1].replace(',', '.')); say(`${String(out.stake).replace('.', ',')} €`); }
+  if (/ mis equipos /.test(t)) { out.mine = true; say('mis equipos'); }
+  if (/ (mis ligas|ligas favoritas|mis favoritas|mis favoritos) /.test(t)) { out.favLeagues = true; say('mis ligas'); }
+  if (/ (en vivo|en directo|en juego|ya empezados) /.test(t)) { out.live = true; say('incluye en juego'); }
+  if (/ (de cero|desde cero|empezar de nuevo|borra(r)? (los )?filtros|nueva combinada) /.test(t)) out.fresh = true;
+  if (/ (todos los mercados|cualquier mercado|de todo|todo tipo) /.test(t)) out.types = ['resultado', 'goles', 'ambos', 'corners', 'tarjetas', 'remates', 'puerta', 'jugador'];
 
   // Riesgo / cuota
   if ((m = t.match(/ cuota(?: de| a| sobre| alrededor de| aproximada de)? (\d+(?:[.,]\d+)?)/)) || (m = t.match(/ a (\d+(?:[.,]\d+)?) de cuota /))) out.odds = Number(m[1].replace(',', '.'));
@@ -105,8 +124,9 @@ export function parseIntent(raw: string, now = new Date()): Intent {
   else if (/ (equilibrada|normal|media)/.test(t)) out.level = 'equilibrada';
   if (out.odds && out.odds > 1) say(`cuota ~${String(out.odds).replace('.', ',')}`); else out.odds = undefined;
   if (out.level) say(LEVELS.find((l) => l.id === out.level)!.label.toLowerCase());
-  if (/ (mismo partido|un solo partido|un partido solo|del partido)/.test(t)) out.pm = 10;
-  else if (/ (partidos distintos|distintos partidos|diferentes partidos|uno por partido|una por partido)/.test(t)) { out.pm = 1; say('una por partido'); }
+  if (out.pm == null && / (mismo partido|un solo partido|un partido solo)/.test(t)) out.pm = 10;
+  else if (out.pm == null && / (partidos distintos|distintos partidos|diferentes partidos)/.test(t)) out.pm = 1;
+  if (out.pm) say(out.pm >= 10 ? 'sin límite por partido' : out.pm === 1 ? 'una por partido' : `hasta ${out.pm} por partido`);
   return out;
 }
 

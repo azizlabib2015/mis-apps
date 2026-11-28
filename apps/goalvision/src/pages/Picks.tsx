@@ -123,19 +123,24 @@ function PicksInner() {
   const [result, setResult] = useState<{ count: number; odd: number; p: number; pending: boolean } | null>(null);
   type Ask = { text: string; intent: Intent; stage: 'teams' | 'players' | 'done'; date: string; found: string[]; warn: string[] };
   const [ask, setAsk] = useState<Ask | null>(null);
+  // El texto solo cambia lo que mencionas; el resto de filtros de la página se respeta («empezar de cero» lo resetea todo)
   const submit = (text: string) => {
     const t = text.trim(); if (!t) return;
     const intent = parseIntent(t);
-    const d = intent.date || today;
+    const keep = (k: string) => (intent.fresh ? null : sp.get(k));
+    const d = intent.date || (intent.fresh ? today : date);
     setMany({
       date: d === today ? null : d,
-      de: intent.from != null ? String(intent.from) : null, a: intent.to != null ? String(intent.to) : null,
-      mk: intent.types ? intent.types.join(',') : null,
-      n: intent.n ? String(intent.n) : null,
-      nivel: intent.level ? (intent.level === 'equilibrada' && !intent.odds ? null : intent.level) : null,
-      cuota: intent.odds ? String(intent.odds) : null,
-      pm: intent.pm && intent.pm > 1 ? 'all' : null,
-      eq: null, pt: null, ligas: null, jug: null, mis: null, fav: null, pend: null,
+      de: intent.from != null ? String(intent.from) : keep('de'), a: intent.to != null ? String(intent.to) : keep('a'),
+      mk: intent.types ? intent.types.join(',') : keep('mk'),
+      n: intent.n ? String(intent.n) : intent.odds ? null : keep('n'),
+      nivel: intent.level ? (intent.level === 'equilibrada' && !intent.odds ? null : intent.level) : keep('nivel'),
+      cuota: intent.odds ? String(intent.odds) : intent.n ? null : keep('cuota'),
+      pm: intent.pm ? (intent.pm >= 10 ? 'all' : intent.pm === 1 ? null : String(intent.pm)) : keep('pm'),
+      imp: intent.stake ? String(intent.stake) : sp.get('imp'),
+      mis: intent.mine ? '1' : keep('mis'), fav: intent.favLeagues ? '1' : keep('fav'),
+      pend: intent.live ? '0' : keep('pend'),
+      eq: keep('eq'), pt: keep('pt'), ligas: keep('ligas'), jug: keep('jug'),
     });
     setResult(null); setShowFilters(false);
     setAsk({ text: t, intent, stage: 'teams', date: d, found: [], warn: [] });
@@ -143,13 +148,13 @@ function PicksInner() {
   // 2.º paso: con los partidos del día cargados, buscamos ligas y equipos nombrados
   useEffect(() => {
     if (!ask || ask.stage !== 'teams' || !fixtures || date !== ask.date) return;
-    if ((ask.intent.from ?? 0) !== from || (ask.intent.to ?? 24) !== to) return; // espera a que se apliquen las horas
+    if ((ask.intent.from != null && ask.intent.from !== from) || (ask.intent.to != null && ask.intent.to !== to)) return; // espera a que se apliquen las horas
     const r = resolveEntities(ask.text, inRange, [], meta?.leagues || []);
     const found: string[] = [], warn: string[] = [];
     const upd: Record<string, string | null> = {};
-    if (r.leagues.length) { upd.ligas = r.leagues.join(','); found.push(...r.leagueNames); }
+    if (r.leagues.length) { upd.ligas = r.leagues.join(','); upd.pt = null; upd.eq = null; found.push(...r.leagueNames); }
     const ms = r.matches.filter((f) => !r.leagues.length || r.leagues.includes(f.league.id));
-    if (ms.length) { upd.pt = ms.map((f) => String(f.id)).join(','); found.push(...ms.map((f) => `${f.home.name} - ${f.away.name}`)); if (ms.length === 1 && !ask.intent.pm) upd.pm = 'all'; }
+    if (ms.length) { upd.pt = ms.map((f) => String(f.id)).join(','); upd.eq = null; found.push(...ms.map((f) => `${f.home.name} - ${f.away.name}`)); if (ms.length === 1 && !ask.intent.pm) upd.pm = 'all'; }
     else if (r.teams.length) warn.push(`${r.teams.join(', ')}: no juega${r.teams.length > 1 ? 'n' : ''} en ese día u horario.`);
     const missing = r.missing.filter((m) => !r.leagueNames.includes(m));
     if (missing.length && !r.leagues.length) warn.push(`${missing[0]}: no tiene partidos ${ask.intent.from != null ? 'en esa franja' : 'ese día'}. Uso todas las ligas.`);
@@ -161,24 +166,25 @@ function PicksInner() {
     if (!ask || ask.stage !== 'players' || !fixtures || todo.length) return;
     const names = [...new Set(legs.filter((l) => l.player).map((l) => l.player!))];
     const r = resolveEntities(ask.text, [], names);
-    if (r.players.length) set('jug', r.players.join('|'));
+    if (r.players.length) setMany({ jug: r.players.join('|') });
     setAsk({ ...ask, stage: 'done', found: [...ask.found, ...r.players] });
   }, [ask, fixtures, todo.length, legs.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // al terminar, baja a la combinada
   useEffect(() => { if (ask?.stage === 'done') setTimeout(() => document.querySelector('.cb-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }, [ask?.stage]);
   const summary = ask ? [
     ...ask.intent.understood,
-    ...(ask.intent.date ? [] : ['hoy']),
-    ...(ask.intent.from == null ? ['todo el día'] : []),
-    ask.intent.types ? ask.intent.types.map((t) => MARKET_TYPES.find((m) => m.id === t)!.label.toLowerCase()).join(', ') : 'mercados habituales',
+    ...(ask.intent.types ? [ask.intent.types.length >= MARKET_TYPES.length ? 'todos los mercados' : ask.intent.types.map((t) => MARKET_TYPES.find((m) => m.id === t)!.label.toLowerCase()).join(', ')] : []),
     ...ask.found,
   ] : [];
+  const wantN = Number(sp.get('n') || 0);
   const fmtOdd = (x: number) => x.toFixed(2).replace('.', ',');
   const filterLine = [
     date === today ? 'Hoy' : new Date(`${date}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' }),
     from === 0 && to === 24 ? 'todo el día' : `${String(from).padStart(2, '0')}:00–${to === 24 ? '23:59' : `${String(to).padStart(2, '0')}:00`}`,
     leagueSel.length ? `${leagueSel.length} liga${leagueSel.length > 1 ? 's' : ''}` : 'todas las ligas',
-    team ? `equipo: ${team}` : '', sp.get('cuota') ? `cuota ~${sp.get('cuota')}` : `${sp.get('n') || 4} selecciones`,
+    team ? `equipo: ${team}` : '', sp.get('pt') ? `${sp.get('pt')!.split(',').length} partido(s) fijado(s)` : '', sp.get('jug') ? `jugador: ${sp.get('jug')!.split('|').join(', ')}` : '',
+    sp.get('cuota') ? `cuota ~${sp.get('cuota')}` : `${sp.get('n') || 4} selecciones`, sp.get('nivel') ? `nivel ${sp.get('nivel')}` : '',
+    sp.get('pm') === 'all' ? 'sin límite por partido' : sp.get('pm') ? `hasta ${sp.get('pm')} por partido` : '', sp.get('mis') ? 'mis equipos' : '', sp.get('fav') ? 'mis ligas' : '',
   ].filter(Boolean).join(' · ');
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 1));
@@ -200,11 +206,12 @@ function PicksInner() {
         {ask ? (
           <div className="ask-reply">
             <p className="ask-you">«{ask.text}»</p>
-            <div className="ask-chips">{summary.map((x, i) => <span key={i}>{x}</span>)}</div>
+            {summary.length > 0 ? <div className="ask-chips">{summary.map((x, i) => <span key={i}>{x}</span>)}</div> : <p className="muted ask-small">No he reconocido nada nuevo en el texto: uso tus filtros actuales.</p>}
+            {!ask.intent.fresh && <p className="muted ask-small">Filtros activos: {filterLine}. Lo que no nombras se respeta; escribe «empezar de cero» para resetear.</p>}
             {ask.warn.map((w) => <p key={w} className="ask-warn">{w}</p>)}
             <p className="ask-done">
               {ask.stage !== 'done' || result?.pending ? <><RefreshCw size={14} className="spin" /> {ask.stage === 'teams' ? 'Buscando partidos…' : 'Analizando partidos…'}</>
-                : result && result.count > 0 ? <><Check size={15} /> Te he armado <b>{result.count} {result.count === 1 ? 'selección' : 'selecciones'}</b> · cuota justa <b>{fmtOdd(result.odd)}</b> · {Math.round(result.p * 100)}% de acertar. Está abajo.</>
+                : result && result.count > 0 ? <><Check size={15} /> Te he armado <b>{wantN && result.count < wantN && !sp.get('cuota') ? `${result.count} de ${wantN}` : result.count} {result.count === 1 ? 'selección' : 'selecciones'}</b>{wantN && result.count < wantN && !sp.get('cuota') ? ' (abajo te digo por qué)' : ''} · cuota justa <b>{fmtOdd(result.odd)}</b> · {Math.round(result.p * 100)}% de acertar. Está abajo.</>
                 : <>No he podido armar una combinada con eso. Prueba con otro día, más horas u otros mercados.</>}
             </p>
             <button className="link ask-new" onClick={() => { setAsk(null); setQ(''); }}>Ver ejemplos</button>

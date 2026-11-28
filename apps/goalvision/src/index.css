@@ -1054,3 +1054,4 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .cb-target { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 3px 10px; border-radius: 99px; background: rgba(255,198,41,.12); border: 1px solid rgba(255,198,41,.4); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
 .cb-target b { color: var(--lime); }
 .cb-target svg { color: var(--muted); }
+.ask-small { margin: 0; font-size: 12.5px; line-height: 1.45; }
