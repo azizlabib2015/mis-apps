@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Copy, Minus, Pin, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
+import { Check, Clock, Copy, Minus, Pin, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import type { Fixture } from '../api';
 import { getPref, setPref } from '../lib/auth';
 import { LEVELS, MARKET_TYPES, buildCombo, buildForOdds, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
@@ -14,11 +14,11 @@ type Props = {
   sp: URLSearchParams; set: (k: string, v: string | null) => void; setMany: (o: Record<string, string | null>) => void;
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
   leagues: { id: number; name: string; country: string; n: number }[];
-  noData?: Fixture[]; onRetry?: () => void; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
+  noData?: Fixture[]; onRetry?: () => void; lineupOk?: Record<string, boolean>; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped, lineupOk = {} }: Props) {
   const players = (sp.get('jug') || '').split('|').filter(Boolean);
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean);
   const [pq, setPq] = useState('');
@@ -178,6 +178,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
                 return (
                   <div key={fid} className="cb-group">
                     {f && <Link to={`/match/${f.id}`} className="cb-ghead"><span className="cb-gtime">{fmtTime(f.date)}</span><span className="cb-gteams"><b>{f.home.name} - {f.away.name}</b><small>{f.league.name}</small></span><span className="cb-gp">{ls.length} · {pc(comboProb(ls))}</span></Link>}
+                    <div className={`cb-lineup ${lineupOk[fid] ? 'ok' : ''}`}>{lineupOk[fid] ? <><Check size={13} />Alineaciones confirmadas: solo titulares en las selecciones de jugadores</> : <><Clock size={13} />Alineaciones sin confirmar (salen ~1 h antes): uso titulares habituales y lo vuelvo a mirar</>}</div>
                     <ol className="cb-legs">
                       {ls.map((l) => (
                         <li key={l.id} className={`cb-leg ${combo.length > 2 && l.p === Math.min(...combo.map((x) => x.p)) && l.p < combo.reduce((a, x) => a + x.p, 0) / combo.length - 0.04 ? 'weak' : ''}`}>

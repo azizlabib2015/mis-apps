@@ -1123,3 +1123,6 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .xp-pfoot .btn-primary { margin: 0; min-height: 44px; }
 .xp-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
 .xp-links .link { display: inline-flex; align-items: center; gap: 4px; }
+.cb-lineup { display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); background: rgba(0,0,0,.12); }
+.cb-lineup.ok { color: var(--green); }
+.cb-lineup svg { flex: none; }

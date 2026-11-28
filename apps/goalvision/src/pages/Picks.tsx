@@ -17,7 +17,7 @@ import { MARKET_TYPES } from '../lib/combo';
 import { Flag } from '../components/Icons';
 
 /** Combinadas: filtros de día, horas, ligas y equipo + asistente de texto que arma la combinada con los datos de la app. */
-type P = { p1: number; pX: number; p2: number; legs: Leg[] };
+type P = { p1: number; pX: number; p2: number; legs: Leg[]; lineups: boolean; at: number };
 const probs = new Map<string, P | null>(); // caché de la sesión
 const failedOnce = new Set<string>(); const retried = new Set<string>();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -130,10 +130,16 @@ function PicksInner() {
         for (let attempt = 0; attempt < 3 && alive && !ok; attempt++) {
           try {
             if (attempt) await new Promise((r) => setTimeout(r, attempt * 1500));
-            const a = await api.analysis(f.id); const mk = buildMarkets(a);
+            // análisis + alineaciones (si ya están publicadas)
+            const [a, md] = await Promise.all([
+              api.analysis(f.id),
+              Promise.race([api.match(f.id).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 7000))]),
+            ]);
+            const mk = buildMarkets(a);
+            const lineups = md?.lineups?.filter((l) => l.startXI?.length >= 11) || [];
             let legs: Leg[] = [];
-            try { legs = legsFor(f, a, mk); } catch (e) { console.warn('legsFor', f.id, e); }
-            probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2, legs }); failedOnce.delete(k); ok = true;
+            try { legs = legsFor(f, a, mk, lineups.length ? lineups : null); } catch (e) { console.warn('legsFor', f.id, e); }
+            probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2, legs, lineups: lineups.length >= 2, at: Date.now() }); failedOnce.delete(k); ok = true;
           } catch (e) { console.warn('analysis', f.id, attempt, e); }
         }
         if (!ok && alive) { probs.set(k, null); failedOnce.add(k); }
@@ -149,6 +155,19 @@ function PicksInner() {
     return () => { alive = false; };
   }, [todoKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // a menos de 75' del inicio y sin once confirmado: se vuelve a mirar cada 4 minutos
+  useEffect(() => {
+    const t = setInterval(() => {
+      let changed = false;
+      for (const f of candidates) {
+        const e = probs.get(String(f.id)); const left = Date.parse(f.date) - Date.now();
+        if (e && !e.lineups && left < 75 * 60000 && left > -10 * 60000 && Date.now() - e.at > 4 * 60000) { probs.delete(String(f.id)); changed = true; }
+      }
+      if (changed) bump((x) => x + 1);
+    }, 60000);
+    return () => clearInterval(t);
+  }, [candidates]);
+  const lineupOk = Object.fromEntries(candidates.map((f) => [String(f.id), !!probs.get(String(f.id))?.lineups]));
   const done = candidates.length - todo.length;
   const legs = candidates.flatMap((f) => probs.get(String(f.id))?.legs || []);
 
@@ -312,6 +331,7 @@ function PicksInner() {
 
       <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues} collapsed={!showFilters} onResult={setResult}
         scoped={candidates} legs={legs} done={done} noData={candidates.filter((f) => probs.has(String(f.id)) && !(probs.get(String(f.id))?.legs.length))}
+        lineupOk={lineupOk}
         capped={capped ? { shown: MAX_AUTO, total: base.length, all: () => setAnalyzeAll(true) } : undefined}
         onRetry={() => { candidates.forEach((f) => { const k = String(f.id); if (!probs.get(k)?.legs.length) { probs.delete(k); retried.delete(k); } }); bump((x) => x + 1); }} />
       </>)}

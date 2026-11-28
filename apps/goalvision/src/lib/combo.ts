@@ -1,5 +1,5 @@
 // Generador de combinadas: convierte los mercados del modelo en selecciones y elige las que encajan con el nivel de riesgo.
-import type { Analysis, Fixture } from '../api';
+import type { Analysis, Fixture, Lineup } from '../api';
 import { playerProps, type Markets } from './model';
 
 // Poisson: P(X > line) y P(X ≥ k)
@@ -24,7 +24,7 @@ export const MARKET_TYPES: { id: MarketType; label: string }[] = [
   { id: 'corners', label: 'Córners' }, { id: 'tarjetas', label: 'Tarjetas' }, { id: 'faltas', label: 'Faltas' }, { id: 'remates', label: 'Remates' },
   { id: 'puerta', label: 'Tiros a puerta' }, { id: 'jugador', label: 'Jugadores' },
 ];
-export type Leg = { id: string; fixtureId: string; type: MarketType; label: string; p: number; detail?: string; family?: string; player?: string };
+export type Leg = { id: string; fixtureId: string; type: MarketType; label: string; p: number; detail?: string; family?: string; player?: string; lineup?: 'ok' | 'pending' };
 /** Familia de mercado: total, local, visitante o jugador. Dos selecciones de la misma familia se contradicen o se solapan. */
 const familyOf = (l: Leg) => l.family || (l.type === 'resultado' ? 'res' : l.type === 'ambos' ? 'btts' : l.id.split(':').slice(1, -1).join(':') || l.type);
 export type Level = 'segura' | 'equilibrada' | 'atrevida';
@@ -40,7 +40,7 @@ const ou = (base: string, kind: string, line: number, over: number, type: Market
 ];
 
 /** Todas las selecciones posibles de un partido. */
-export function legsFor(f: Fixture, a: Analysis, mk: Markets): Leg[] {
+export function legsFor(f: Fixture, a: Analysis, mk: Markets, lineups?: Lineup[] | null): Leg[] {
   const fid = String(f.id), H = f.home.name, A = f.away.name;
   const L: Leg[] = [
     { id: `${fid}:1`, fixtureId: fid, type: 'resultado', label: `Gana ${H}`, p: mk.p1 },
@@ -111,15 +111,22 @@ export function legsFor(f: Fixture, a: Analysis, mk: Markets): Leg[] {
   // Jugadores titulares habituales: remata, tiro a puerta, tarjeta, marca
   const sq = a.squadStats;
   if (sq) {
-    for (const [list, lam, avgGf] of [[sq.home, mk.lambdaHome, a.home.season?.gfAvg], [sq.away, mk.lambdaAway, a.away.season?.gfAvg]] as const) {
-      const regulars = list.filter((p) => p.apps >= 4 && p.starts / Math.max(1, p.apps) >= 0.6 && p.minutes >= 360);
-      for (const p of regulars) {
-        const expMin = Math.min(88, p.minutes / Math.max(1, p.apps));
+    const nm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').trim();
+    for (const [list, lam, avgGf, teamId] of [[sq.home, mk.lambdaHome, a.home.season?.gfAvg, f.home.id], [sq.away, mk.lambdaAway, a.away.season?.gfAvg, f.away.id]] as const) {
+      // Alineación: con el once confirmado solo entran titulares; sin él, titulares habituales marcados «sin confirmar»
+      const lu = lineups?.find((l) => l.teamId === teamId) || null;
+      const xi = lu && lu.startXI.length >= 11 ? lu.startXI : null;
+      const inXI = (p: { id: number; fmId?: number; name: string }) => !!xi && xi.some((x) => x.id === p.id || (p.fmId && x.fmId === p.fmId) || (x.fmId && x.fmId === p.id) || nm(x.name) === nm(p.name) || (nm(x.name).split(' ').pop() === nm(p.name).split(' ').pop() && nm(x.name)[0] === nm(p.name)[0]));
+      const pool = xi ? list.filter((p) => p.apps >= 2 && p.minutes >= 150 && inXI(p)) : list.filter((p) => p.apps >= 4 && p.starts / Math.max(1, p.apps) >= 0.6 && p.minutes >= 360);
+      const lineup: Leg['lineup'] = xi ? 'ok' : 'pending';
+      for (const p of pool) {
+        // titular confirmado: suele jugar casi todo el partido; habitual sin confirmar: su media de minutos
+        const expMin = xi ? Math.min(85, Math.max(70, p.minutes / Math.max(1, p.starts || p.apps))) : Math.min(88, p.minutes / Math.max(1, p.apps));
         const pp = playerProps(p, expMin, avgGf ? Math.max(0.7, Math.min(1.4, lam / avgGf)) : 1);
         if (!pp) continue;
-        const pid = `${fid}:pl${p.id}`, nm = p.name, family = `pl${p.id}`, player = p.name;
+        const pid = `${fid}:pl${p.id}`, name = p.name, family = `pl${p.id}`, player = p.name, tag = xi ? ' · titular confirmado' : ' · alineación sin confirmar';
         const rate = (x: number | undefined) => ((x || 0) / p.minutes) * expMin;
-        const P = (k: string, label: string, prob: number, detail: string) => L.push({ id: `${pid}:${k}`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: ${label}`, p: prob, detail });
+        const P = (k: string, label: string, prob: number, detail: string) => L.push({ id: `${pid}:${k}`, family, player, lineup, fixtureId: fid, type: 'jugador', label: `${name}: ${label}`, p: prob, detail: detail + tag });
         if (p.shots) { const r = rate(p.shots), d = `${pp.shots90.toFixed(1)} remates/90'`; P('s', '1+ remate', pAtLeast(1, r), d); P('s2', '2+ remates', pAtLeast(2, r), d); P('s3', '3+ remates', pAtLeast(3, r), d); }
         if (p.shotsOn) { const r = rate(p.shotsOn), d = `${pp.sot90.toFixed(1)} a puerta/90'`; P('t', '1+ tiro a puerta', pAtLeast(1, r), d); P('t2', '2+ tiros a puerta', pAtLeast(2, r), d); }
         if (p.foulsCommitted) { const d = `${pp.fc90.toFixed(1)} faltas/90'`; P('fc', '1+ falta cometida', pp.commit1, d); P('fc2', '2+ faltas cometidas', pp.commit2, d); }
@@ -127,8 +134,8 @@ export function legsFor(f: Fixture, a: Analysis, mk: Markets): Leg[] {
         if (p.assists >= 2) P('a', 'da una asistencia', 1 - Math.exp(-rate(p.assists)), `${p.assists} asistencias en ${p.apps} partidos`);
         if (p.goals + p.assists >= 3) P('ga', 'marca o asiste', 1 - Math.exp(-(-Math.log(Math.max(1e-6, 1 - pp.scorer)) + rate(p.assists))), `${p.goals} goles y ${p.assists} asistencias`);
         if ((p.saves || 0) >= 6 && /goal|porter|gk|^g$/i.test(p.pos || '')) { const r = rate(p.saves), d = `${((p.saves || 0) / p.minutes * 90).toFixed(1)} paradas/90'`; P('sv2', '2+ paradas', pAtLeast(2, r), d); P('sv3', '3+ paradas', pAtLeast(3, r), d); P('sv4', '4+ paradas', pAtLeast(4, r), d); }
-        if (p.yellow >= 2) L.push({ id: `${pid}:k`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: ve tarjeta`, p: pp.card, detail: `${p.yellow} amarillas en ${p.apps} partidos` });
-        if (p.goals >= 2) L.push({ id: `${pid}:g`, family, player, fixtureId: fid, type: 'jugador', label: `${nm}: marca`, p: pp.scorer, detail: `${p.goals} goles en ${p.apps} partidos` });
+        if (p.yellow >= 2) P('k', 've tarjeta', pp.card, `${p.yellow} amarillas en ${p.apps} partidos`);
+        if (p.goals >= 2) P('g', 'marca', pp.scorer, `${p.goals} goles en ${p.apps} partidos`);
       }
     }
   }
