@@ -45,7 +45,7 @@ const WEEK = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 's
 
 export type Intent = {
   date?: string; from?: number; to?: number; types?: MarketType[]; n?: number; level?: Level; pm?: number; odds?: number;
-  stake?: number; mine?: boolean; favLeagues?: boolean; live?: boolean; fresh?: boolean;
+  weekend?: boolean; stake?: number; mine?: boolean; favLeagues?: boolean; live?: boolean; fresh?: boolean;
   /** «quita…»: lo nombrado se quita en vez de ponerse */ remove?: boolean; removeTypes?: MarketType[]; nDelta?: number;
   understood: string[];
 };
@@ -63,6 +63,7 @@ export function parseIntent(raw: string, now = new Date()): Intent {
   else if (/ manana /.test(t) && !/ (por|de|esta) (la )?manana /.test(t)) { d.setDate(d.getDate() + 1); out.date = iso(d); say('mañana'); }
   else if (/ ayer /.test(t)) { d.setDate(d.getDate() - 1); out.date = iso(d); say('ayer'); }
   else if (/ hoy /.test(t)) { out.date = iso(d); say('hoy'); }
+  else if (/ (fin de semana|finde|fin de sem) /.test(t)) { out.weekend = true; say('fin de semana'); }
   else {
     const w = WEEK.findIndex((x) => t.includes(` ${x} `));
     if (w >= 0) { const diff = (w - d.getDay() + 7) % 7; d.setDate(d.getDate() + diff); out.date = iso(d); say(WEEK[w].replace('miercoles', 'miércoles').replace('sabado', 'sábado')); }

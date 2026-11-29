@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api, type Fixture } from '../api';
 import { refereeStats } from './extra';
+import { buildMarkets } from './model';
 
 export const XI_WINDOW_MIN = 75;          // minutos antes del inicio en los que miramos el once
 export const REF_MIN_MATCHES = 5;         // partidos mínimos del árbitro para fiarnos de su media
@@ -81,4 +82,35 @@ export function useMatchFlags(fixtures: Fixture[] | null) {
   const xi = (f: Fixture) => inXiWindow(f) && !!xiCache.get(String(f.id))?.ok;
   const ref = (f: Fixture) => refs[String(f.id)] ?? null;
   return { xi, ref, refAlert: (f: Fixture) => !f.status.finished && isRefAlert(ref(f)) };
+}
+
+// ---- «Con valor (EV+)»: partidos donde Bet365 paga por encima de la cuota justa del modelo ----
+const evCache = new Map<string, number | null>(); // mejor EV del partido (1X2 y goles) o null si no hay cuotas
+export const EV_MIN = 0.03;
+
+/** Calcula el mejor EV de los partidos indicados (solo si `enabled`); 3 a la vez, en caché. */
+export function useEvFlags(fixtures: Fixture[], enabled: boolean) {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const queue = fixtures.filter((f) => !evCache.has(String(f.id)));
+    const worker = async () => {
+      while (alive && queue.length) {
+        const f = queue.shift()!;
+        try {
+          const a = await api.analysis(f.id); const mk = buildMarkets(a); const bo = a.book?.odds || {};
+          const P: Record<string, number> = { '1': mk.p1, X: mk.pX, '2': mk.p2 };
+          mk.overs.forEach((o) => { P[`o${o.line}`] = o.over; P[`u${o.line}`] = o.under; });
+          const evs = Object.entries(bo).filter(([k, o]) => P[k] != null && o > 1).map(([k, o]) => P[k] * o - 1);
+          evCache.set(String(f.id), evs.length ? Math.max(...evs) : null);
+        } catch { evCache.set(String(f.id), null); }
+        if (alive) bump((x) => x + 1);
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]);
+    return () => { alive = false; };
+  }, [enabled, fixtures.map((f) => f.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pending = enabled ? fixtures.filter((f) => !evCache.has(String(f.id))).length : 0;
+  return { ev: (f: Fixture) => evCache.get(String(f.id)) ?? null, isValue: (f: Fixture) => (evCache.get(String(f.id)) ?? -1) > EV_MIN, pending };
 }

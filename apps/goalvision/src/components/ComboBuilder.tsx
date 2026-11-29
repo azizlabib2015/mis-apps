@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { flashed } from '../lib/filterStore';
 import { Link } from 'react-router-dom';
-import { Check, Clock, Copy, Flag, Info, Minus, Pin, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
+import { Check, Clock, Copy, Flag, Info, Lock, Minus, Pin, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import type { Fixture } from '../api';
 import { getPref, setPref } from '../lib/auth';
 import { LEVELS, MARKET_TYPES, buildCombo, buildForOdds, comboOdd, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
@@ -14,20 +16,24 @@ type Props = {
   sp: URLSearchParams; set: (k: string, v: string | null) => void; setMany: (o: Record<string, string | null>) => void;
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
   leagues: { id: number; name: string; country: string; n: number }[];
-  noData?: Fixture[]; onRetry?: () => void; lineupOk?: Record<string, boolean>;
+  noData?: Fixture[]; onRetry?: () => void; lockAdvanced?: boolean; lineupOk?: Record<string, boolean>;
   matchInfo?: Record<string, { ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean }>; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped, lineupOk = {}, matchInfo = {} }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped, lineupOk = {}, matchInfo = {}, lockAdvanced = false }: Props) {
+  // las opciones de la combinada se pintan dentro del cajón de filtros
+  const [sheetEl, setSheetEl] = useState<HTMLElement | null>(null);
+  useEffect(() => { setSheetEl(collapsed ? null : document.getElementById('fs-combo')); }, [collapsed]);
   const players = (sp.get('jug') || '').split('|').filter(Boolean);
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean);
   const [pq, setPq] = useState('');
   // jugadores disponibles (titulares habituales de los partidos analizados)
   const playerOpts = useMemo(() => {
     const m = new Map<string, string>();
-    allLegs.forEach((l) => { if (l.player && !m.has(l.player)) m.set(l.player, l.fixtureId); });
-    return [...m].map(([name, fid]) => ({ name, fid })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    const xi = new Set<string>();
+    allLegs.forEach((l) => { if (l.player && !m.has(l.player)) m.set(l.player, l.fixtureId); if (l.player && l.lineup === 'ok') xi.add(l.player); });
+    return [...m].map(([name, fid]) => ({ name, fid, xi: xi.has(name) })).sort((a, b) => Number(b.xi) - Number(a.xi) || a.name.localeCompare(b.name, 'es'));
   }, [allLegs]);
   const playerFx = new Set(allLegs.filter((l) => l.player && players.includes(l.player)).map((l) => l.fixtureId));
   // con jugador elegido y sin partido fijo, la combinada se centra en los partidos de esos jugadores
@@ -95,7 +101,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
 
   return (
     <>
-      {!collapsed && <section className="pk-filters card cb-opts">
+      {!collapsed && sheetEl && createPortal(<section className="cb-opts">
         <div className="cb-filters">
           <label className="pk-field">
             <span className="pk-lbl">Liga</span>
@@ -134,12 +140,14 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
           </div>
         )}
         <div className="pk-field">
-          <span className="pk-lbl">Mercados</span>
-          <div className="pk-seg">{MARKET_TYPES.map((m) => <button key={m.id} className={types.includes(m.id) ? 'on' : ''} aria-pressed={types.includes(m.id)} onClick={() => toggleType(m.id)}>{m.label}</button>)}</div>
+          <span className={`pk-lbl ${flashed('mk') ? 'flash' : ''}`}>Mercados</span>
+          <div className="fchips">{MARKET_TYPES.map((m) => { const lock = lockAdvanced && !['resultado', 'goles', 'ambos'].includes(m.id); return (
+            <button key={m.id} className={`fopt ${types.includes(m.id) && !lock ? 'on' : ''}`} aria-pressed={types.includes(m.id)} disabled={lock} title={lock ? 'No disponible en categorías regionales' : undefined} onClick={() => toggleType(m.id)}>{lock && <Lock size={12} />}{m.label}</button>); })}</div>
+          {lockAdvanced && <small className="muted">Solo ligas regionales: resultado, goles y ambos marcan.</small>}
         </div>
         <div className="cb-row">
           <div className="pk-field">
-            <span className="pk-lbl">Selecciones <small className="muted">{target && !sp.has('n') ? '(automático por la cuota)' : '(máx. 10)'}</small></span>
+            <span className={`pk-lbl ${flashed('n') || flashed('cuota') ? 'flash' : ''}`}>Selecciones <small className="muted">{target && !sp.has('n') ? '(automático por la cuota)' : '(máx. 10)'}</small></span>
             <div className="cb-step">
               <button aria-label="Menos selecciones" onClick={() => set('n', String(Math.max(1, n - 1)))} disabled={n <= 1}><Minus size={16} /></button>
               <b>{target && !sp.has('n') ? combo.length || '–' : n}</b>
@@ -148,17 +156,17 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
           </div>
           {!matchSel && (
             <div className="pk-field">
-              <span className="pk-lbl">Por partido</span>
+              <span className={`pk-lbl ${flashed('pm') ? 'flash' : ''}`}>Por partido</span>
               <div className="pk-seg">{([1, 2, 3, 10] as const).map((k) => <button key={k} className={perMatch === k ? 'on' : ''} onClick={() => set('pm', k === 1 ? null : k === 10 ? 'all' : String(k))}>{k === 1 ? 'Máx. 1' : k === 10 ? 'Sin límite' : `Hasta ${k}`}</button>)}</div>
             </div>
           )}
         </div>
         <div className="pk-field">
-          <span className="pk-lbl">Nivel de riesgo</span>
+          <span className={`pk-lbl ${flashed('nivel') ? 'flash' : ''}`}>Nivel de riesgo</span>
           <div className="pk-seg">{LEVELS.map((l) => <button key={l.id} className={level === l.id ? 'on' : ''} onClick={() => set('nivel', l.id === 'equilibrada' ? null : l.id)} title={l.hint}>{l.label}</button>)}</div>
           <small className="muted">{LEVELS.find((l) => l.id === level)!.hint}</small>
         </div>
-      </section>}
+      </section>, sheetEl)}
 
       {err && <Empty>{err}</Empty>}
       {!fixtures && !err && <Skeleton h={260} />}

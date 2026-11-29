@@ -1,20 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 // @ts-expect-error módulo JS
 import { LEAGUE_ORDER } from '../data/leagues.js';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, ChevronDown, Clock, RefreshCw, Search, Send, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
+import { useFilters, setFilters, getFilters, importFromUrl, isRegionalLeague, resolveDays } from '../lib/filterStore';
+import { ArrowLeft, Check, RefreshCw, Search, Send, Sparkles, Star, X } from 'lucide-react';
 import { useMeta } from '../App';
 import { api, type Fixture } from '../api';
 import { buildMarkets } from '../lib/model';
 import { refereeStats } from '../lib/extra';
 import { hasDetailedStats, legsFor, type Leg } from '../lib/combo';
 import ComboBuilder from '../components/ComboBuilder';
+import { FilterBar, FilterSheet, FSection, FToggle, LeaguePicker, TimeSlots } from '../components/Filters';
 import { MemberGate, useMember } from '../components/MemberGate';
-import { getPref, setPref } from '../lib/auth';
 import { useFavs } from '../lib/favs';
 import { parseIntent, resolveEntities, type Intent } from '../lib/comboPrompt';
 import { MARKET_TYPES } from '../lib/combo';
-import { Flag } from '../components/Icons';
 
 /** Combinadas: filtros de día, horas, ligas y equipo + asistente de texto que arma la combinada con los datos de la app. */
 type P = { p1: number; pX: number; p2: number; legs: Leg[]; lineups: boolean; at: number; ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean };
@@ -22,11 +22,9 @@ const probs = new Map<string, P | null>(); // caché de la sesión
 const failedOnce = new Set<string>(); const retried = new Set<string>();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
-const HOURS = Array.from({ length: 25 }, (_, i) => i);
 const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(fc|cf|cd|ud|sd|rcd|club|deportivo|futbol|real)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 const EXAMPLES = ['Cuota 5 con partidos de la Premier hoy', 'Combinada segura de córners y tarjetas de 16 a 20', 'Tiros a puerta y remates del Betis', 'Triple arriesgada de goles y ambos marcan mañana por la tarde'];
 
-const PREF_KEYS = ['de', 'a', 'mk', 'n', 'nivel', 'pm', 'pend'] as const;
 const DEFAULT_MK = ['resultado', 'goles', 'corners', 'tarjetas', 'puerta'];
 
 export default function Picks() {
@@ -42,9 +40,14 @@ export default function Picks() {
 }
 
 function PicksInner() {
-  const [sp, setSp] = useSearchParams();
+  // Filtros: estado único compartido con «Partidos» (la dirección solo se lee al entrar, para enlaces antiguos)
+  const [urlSp, setUrlSp] = useSearchParams();
+  useEffect(() => { if (importFromUrl(urlSp)) setUrlSp(new URLSearchParams(), { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [sp] = useFilters();
   const today = iso(new Date());
-  const date = sp.get('date') || today;
+  const dateRaw = sp.get('date') || today;
+  const dayList = useMemo(() => resolveDays(dateRaw, today), [dateRaw, today]);
+  const date = dayList[0];
   const from = Number(sp.get('de') ?? 0), to = Number(sp.get('a') ?? 24);
   const onlyFav = sp.get('fav') === '1';
   const pending = sp.get('pend') !== '0';
@@ -52,34 +55,21 @@ function PicksInner() {
   const team = sp.get('eq') || '';
   const myTeams = sp.get('mis') === '1';
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean).map(Number);
-  const spRef = useRef(sp);
-  useEffect(() => { spRef.current = sp; }, [sp]);
-  // compone cambios seguidos: parte siempre de lo último que se pidió, no de lo que había en el render
-  const setMany = (o: Record<string, string | null>) => {
-    const n = new URLSearchParams(spRef.current);
-    for (const [k, v] of Object.entries(o)) { if (v == null || v === '') n.delete(k); else n.set(k, v); }
-    spRef.current = n; setSp(n, { replace: true });
-  };
+  // el almacén es síncrono: cambios seguidos se componen siempre sobre lo último
+  const spRef = { get current() { return getFilters(); } };
+  const setMany = (o: Record<string, string | null>, flash = false) => setFilters(o, { flash });
   const set = (k: string, v: string | null) => setMany({ [k]: v });
-  // Preferencias del perfil: si entras sin filtros, se recupera tu última configuración; cada cambio se guarda
-  useEffect(() => {
-    const saved = getPref<Record<string, string>>('combo');
-    if (saved && !PREF_KEYS.some((k) => sp.has(k))) setMany(Object.fromEntries(PREF_KEYS.map((k) => [k, saved[k] ?? null])));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const prefSig = PREF_KEYS.map((k) => sp.get(k) ?? '').join('|');
-  useEffect(() => { setPref('combo', Object.fromEntries(PREF_KEYS.filter((k) => sp.has(k)).map((k) => [k, sp.get(k)]))); }, [prefSig]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const favs = useFavs();
   const [fixtures, setFixtures] = useState<Fixture[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [, bump] = useState(0);
-  const [showLeagues, setShowLeagues] = useState(false);
 
   useEffect(() => {
     let alive = true; setFixtures(null); setErr(null);
-    api.fixtures(date).then((f) => alive && setFixtures(f)).catch((e) => alive && setErr(e.message));
+    // «finde»: sábado y domingo juntos
+    Promise.all(dayList.map((d) => api.fixtures(d))).then((all) => alive && setFixtures(all.flat())).catch((e) => alive && setErr(e.message));
     return () => { alive = false; };
-  }, [date]);
+  }, [dayList.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const inRange = useMemo(() => (fixtures || []).filter((f) => {
     const d = new Date(f.date); const h = d.getHours() + d.getMinutes() / 60;
@@ -109,8 +99,12 @@ function PicksInner() {
     ((LEAGUE_ORDER as Map<number, number>).get(a.league.id) ?? 999) - ((LEAGUE_ORDER as Map<number, number>).get(b.league.id) ?? 999) ||
     Date.parse(a.date) - Date.parse(b.date)), [base, favs]);
   const MAX_AUTO = 40;
-  const candidates = useMemo(() => (matchSel.length ? base.filter((f) => matchSel.includes(String(f.id))) : analyzeAll ? ranked : ranked.slice(0, MAX_AUTO)), [base, ranked, matchSel.join(','), analyzeAll]); // eslint-disable-line react-hooks/exhaustive-deps
-  const capped = !matchSel.length && !analyzeAll && base.length > MAX_AUTO;
+  // con liga, equipo, partido o jugador concretos se analiza todo lo filtrado (sin tope de 40)
+  const specific = leagueSel.length > 0 || !!team || myTeams || onlyFav || !!sp.get('jug');
+  const candidates = useMemo(() => (matchSel.length ? base.filter((f) => matchSel.includes(String(f.id))) : analyzeAll || specific ? ranked : ranked.slice(0, MAX_AUTO)), [base, ranked, matchSel.join(','), analyzeAll, specific]); // eslint-disable-line react-hooks/exhaustive-deps
+  const capped = !matchSel.length && !analyzeAll && !specific && base.length > MAX_AUTO;
+  const onlyRegional = leagueSel.length > 0 && leagueSel.every(isRegionalLeague);
+  const leagueName = (id: number) => (fixtures || []).find((f) => f.league.id === id)?.league.name || meta?.leagues.find((l) => l.id === id)?.name || `Liga ${id}`;
 
   // calcula probabilidades de los candidatos, 4 a la vez
   const todo = candidates.filter((f) => !probs.has(String(f.id)));
@@ -197,7 +191,7 @@ function PicksInner() {
     const keep = (k: string) => (intent.fresh ? null : sp.get(k));
     const d = intent.date || (intent.fresh ? today : date);
     setMany({
-      date: d === today ? null : d,
+      date: intent.weekend ? 'finde' : d === today ? null : d,
       de: intent.from != null ? String(intent.from) : keep('de'), a: intent.to != null ? String(intent.to) : keep('a'),
       mk: intent.types ? intent.types.join(',') : intent.removeTypes ? ((keep('mk') || DEFAULT_MK.join(',')).split(',').filter((x) => !intent.removeTypes!.includes(x as never)).join(',') || 'resultado') : keep('mk'),
       n: intent.n ? String(intent.n) : intent.nDelta ? String(Math.max(1, Math.min(10, Number(sp.get('n') || 4) + intent.nDelta))) : intent.odds ? null : keep('n'),
@@ -208,7 +202,7 @@ function PicksInner() {
       mis: intent.mine ? '1' : keep('mis'), fav: intent.favLeagues ? '1' : keep('fav'),
       pend: intent.live ? '0' : keep('pend'),
       eq: keep('eq'), pt: keep('pt'), ligas: keep('ligas'), jug: keep('jug'),
-    });
+    }, true);
     setResult(null); setShowFilters(false);
     setAsk({ text: t, intent, stage: 'teams', date: d, found: [], warn: [] });
   };
@@ -230,7 +224,7 @@ function PicksInner() {
         const list = (from.length ? from : leagues.map((l) => l.id)).filter((id) => !r.leagues.includes(id));
         upd.ligas = list.join(',') || null; found.push(...r.leagueNames.map((n) => `sin ${n}`));
       }
-      setMany(upd); setAsk({ ...ask, stage: 'players', found, warn }); return;
+      setMany(upd, true); setAsk({ ...ask, stage: 'players', found, warn }); return;
     }
     if (r.leagues.length) { upd.ligas = r.leagues.join(','); upd.pt = null; upd.eq = null; found.push(...r.leagueNames); }
     const ms = r.matches.filter((f) => !r.leagues.length || r.leagues.includes(f.league.id));
@@ -238,7 +232,7 @@ function PicksInner() {
     else if (r.teams.length) warn.push(`${r.teams.join(', ')}: no juega${r.teams.length > 1 ? 'n' : ''} en ese día u horario.`);
     const missing = r.missing.filter((m) => !r.leagueNames.includes(m));
     if (missing.length && !r.leagues.length) warn.push(`${missing[0]}: no tiene partidos ${ask.intent.from != null ? 'en esa franja' : 'ese día'}. Uso todas las ligas.`);
-    if (Object.keys(upd).length) setMany(upd);
+    if (Object.keys(upd).length) setMany(upd, true);
     setAsk({ ...ask, stage: 'players', found, warn });
   }, [ask, fixtures, date, inRange, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   // 3.er paso: cuando están analizados los partidos, buscamos jugadores nombrados
@@ -305,49 +299,32 @@ function PicksInner() {
         )}
       </section>
 
-      <button className={`pk-toggle ${showFilters ? 'open' : ''}`} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
-        <SlidersHorizontal size={16} /><span><b>Ajustar a mano</b><small>{filterLine}</small></span><ChevronDown size={18} />
-      </button>
-      {showFilters && <section className="pk-filters card">
-        <div className="pk-field">
-          <span className="pk-lbl">Día</span>
-          <div className="pk-seg pk-days">
-            {days.map((d) => <button key={d} className={d === date ? 'on' : ''} onClick={() => set('date', d === today ? null : d)}>{d === today ? 'Hoy' : d === addDays(today, 1) ? 'Mañana' : d === addDays(today, -1) ? 'Ayer' : ((x) => x[0].toUpperCase() + x.slice(1))(new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' }))}</button>)}
+      <FilterBar scope="combinadas" member onOpen={() => setShowFilters(true)} leagueName={leagueName} />
+      <FilterSheet open={showFilters} onClose={() => setShowFilters(false)} title="Filtros de la combinada"
+        cta={`Aplicar a combinada (${capped ? MAX_AUTO : candidates.length} partidos)`}>
+        <FSection title="Día" keys={['date']}>
+          <div className="fchips">
+            {days.map((d) => <button key={d} className={`fopt ${d === dateRaw ? 'on' : ''}`} onClick={() => set('date', d === today ? null : d)}>{d === today ? 'Hoy' : d === addDays(today, 1) ? 'Mañana' : d === addDays(today, -1) ? 'Ayer' : ((x) => x[0].toUpperCase() + x.slice(1))(new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' }))}</button>)}
+            <button className={`fopt ${dateRaw === 'finde' ? 'on' : ''}`} onClick={() => set('date', 'finde')}>Fin de semana</button>
           </div>
-        </div>
-        <div className="pk-field">
-          <span className="pk-lbl"><Clock size={14} />Horas</span>
-          <div className="pk-hours">
-            <label>De<select value={from} onChange={(e) => { const v = Number(e.target.value); set('de', String(v)); if (v >= to) set('a', String(Math.min(24, v + 1))); }}>{HOURS.slice(0, 24).map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
-            <label>a<select value={to} onChange={(e) => set('a', e.target.value)}>{HOURS.filter((h) => h > from).map((h) => <option key={h} value={h}>{h === 24 ? '23:59' : `${String(h).padStart(2, '0')}:00`}</option>)}</select></label>
-            <div className="pk-quick">{[[12, 16], [14, 18], [16, 20], [18, 22], [20, 24], [0, 24]].map(([a, b]) => <button key={`${a}${b}`} className={from === a && to === b ? 'on' : ''} onClick={() => { const n = new URLSearchParams(sp); n.set('de', String(a)); n.set('a', String(b)); setSp(n, { replace: true }); }}>{a === 0 && b === 24 ? 'Todo el día' : `${a}–${b === 24 ? 24 : b}h`}</button>)}</div>
-          </div>
-        </div>
-        <div className="pk-field">
-          <span className="pk-lbl">Equipo</span>
+        </FSection>
+        <FSection title="Horas" keys={['de', 'a']}><TimeSlots /></FSection>
+        <FSection title="Ligas" keys={['ligas']}><LeaguePicker leagues={leagues.map((l) => ({ ...l, regional: isRegionalLeague(l.id) }))} /></FSection>
+        <FSection title="Equipo" keys={['eq', 'mis']}>
           <div className="pk-team">
             <label className="lp-search pk-team-in"><Search size={17} /><input list="pk-teams" value={team} onChange={(e) => set('eq', e.target.value)} placeholder="Ej. Betis, Xerez…" aria-label="Filtrar por equipo" />{team && <button onClick={() => set('eq', null)} aria-label="Borrar equipo"><X size={16} /></button>}</label>
             <datalist id="pk-teams">{teamNames.map((n) => <option key={n} value={n} />)}</datalist>
-            <button className={`chip ${myTeams ? 'on' : ''}`} onClick={() => set('mis', myTeams ? null : '1')} disabled={!favs.teams.length} title={favs.teams.length ? 'Solo partidos de tus equipos favoritos' : 'Añade equipos a favoritos desde su ficha'}><Star size={14} />Mis equipos{favs.teams.length ? ` (${favs.teams.length})` : ''}</button>
           </div>
-        </div>
-        <div className="pk-field pk-row">
-          <button className={`chip ${showLeagues || leagueSel.length ? 'on' : ''}`} onClick={() => setShowLeagues((v) => !v)}><SlidersHorizontal size={14} />Ligas{leagueSel.length ? ` (${leagueSel.length})` : ''}</button>
-          <button className={`chip ${onlyFav ? 'on' : ''}`} onClick={() => set('fav', onlyFav ? null : '1')}>Solo mis favoritas</button>
-          <button className={`chip ${pending ? 'on' : ''}`} onClick={() => set('pend', pending ? '0' : null)}>Sin empezar</button>
-          {leagueSel.length > 0 && <button className="link" onClick={() => set('ligas', null)}>Quitar ligas</button>}
-        </div>
-        {showLeagues && (
-          <div className="pk-leagues">
-            {leagues.length === 0 ? <small className="muted">No hay ligas con partidos en esa franja.</small> : leagues.map((l) => {
-              const on = leagueSel.includes(l.id);
-              return <button key={l.id} className={`pk-lg ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set('ligas', (on ? leagueSel.filter((x) => x !== l.id) : [...leagueSel, l.id]).join(','))}><Flag country={l.country} size={12} />{l.name}<em>{l.n}</em></button>;
-            })}
+          <div className="fchips">
+            <FToggle k="mis" label={<><Star size={13} />Mis equipos{favs.teams.length ? ` (${favs.teams.length})` : ''}</>} disabled={favs.teams.length ? undefined : 'Añade equipos a favoritos desde su ficha'} />
+            <FToggle k="fav" label="Mis ligas" />
+            <button className={`fopt ${pending ? 'on' : ''}`} onClick={() => set('pend', pending ? '0' : null)}>Solo sin empezar</button>
           </div>
-        )}
-      </section>}
+        </FSection>
+        <div id="fs-combo" />
+      </FilterSheet>
 
-      <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues} collapsed={!showFilters} onResult={setResult}
+      <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues} collapsed={!showFilters} onResult={setResult} lockAdvanced={onlyRegional}
         scoped={candidates} legs={legs} done={done} noData={candidates.filter((f) => probs.has(String(f.id)) && !(probs.get(String(f.id))?.legs.length))}
         lineupOk={lineupOk} matchInfo={matchInfo}
         capped={capped ? { shown: MAX_AUTO, total: base.length, all: () => setAnalyzeAll(true) } : undefined}
