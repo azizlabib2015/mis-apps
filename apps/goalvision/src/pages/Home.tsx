@@ -1,7 +1,8 @@
 import { MemberGate, useMember } from '../components/MemberGate';
+import { XI_WINDOW_MIN, useMatchFlags } from '../lib/matchFlags';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Activity, CalendarDays, ListFilter, ChevronLeft, ChevronRight, Flame, MapPin, Radio, Star, Target, Trophy, X, Zap } from 'lucide-react';
+import { Activity, CalendarDays, Check, ListFilter, ChevronLeft, ChevronRight, Flame, MapPin, Radio, Star, Target, Trophy, X, Zap } from 'lucide-react';
 import { Flag, countryEs } from '../components/Icons';
 import { motion } from 'framer-motion';
 import { api, type Fixture } from '../api';
@@ -25,6 +26,9 @@ export default function Home() {
   const [fixtures, setFixtures] = useState<Fixture[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
+  // filtros tácticos combinables (en la dirección para poder compartirlos)
+  const onlyXi = sp.get('xi') === '1', onlyRef = sp.get('arb') === '1';
+  const toggleQuick = (k: 'xi' | 'arb') => { const n = new URLSearchParams(sp); if (n.get(k) === '1') n.delete(k); else n.set(k, '1'); setSp(n, { replace: true }); };
   const [league, setLeagueState] = useState<number | null>(() => Number(sp.get('liga')) || null);
   const setLeague = (l: number | null) => { setLeagueState(l); const n = new URLSearchParams(sp); if (l == null) n.delete('liga'); else n.set('liga', String(l)); setSp(n, { replace: true }); };
   useEffect(() => { const l = Number(sp.get('liga')) || null; setLeagueState(l); }, [sp]);
@@ -44,6 +48,10 @@ export default function Home() {
     return () => { alive = false; if (t) clearInterval(t); };
   }, [date, today]);
 
+  const flags = useMatchFlags(date === today ? fixtures : null);
+  const xiCount = fixtures?.filter((f) => (league == null || f.league.id === league) && flags.xi(f)).length ?? 0;
+  const refCount = fixtures?.filter((f) => (league == null || f.league.id === league) && flags.refAlert(f)).length ?? 0;
+
   const counts = useMemo(() => {
     const m = new Map<number, number>(); fixtures?.forEach((f) => m.set(f.league.id, (m.get(f.league.id) || 0) + 1)); return m;
   }, [fixtures]);
@@ -54,8 +62,9 @@ export default function Home() {
     return fixtures.filter((f) =>
       (league == null || f.league.id === league) &&
       (filter === 'all' || (filter === 'live' && f.status.live) || (filter === 'finished' && f.status.finished) || (filter === 'upcoming' && !f.status.live && !f.status.finished) || (filter === 'fav' && (favMatches.includes(f.id) || favLeagues.includes(f.league.id)))) &&
+      (!onlyXi || flags.xi(f)) && (!onlyRef || flags.refAlert(f)) &&
       (!s || `${f.home.name} ${f.away.name} ${f.league.name} ${f.league.country}`.toLowerCase().includes(s)));
-  }, [fixtures, league, filter, q, favLeagues, favMatches]);
+  }, [fixtures, league, filter, q, favLeagues, favMatches, onlyXi, onlyRef, xiCount, refCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups = useMemo(() => {
     const g = new Map<number, Fixture[]>();
@@ -136,9 +145,20 @@ export default function Home() {
           ))}
         </div>
 
+        {date === today && (
+          <div className="quick-filters" role="group" aria-label="Filtros tácticos">
+            <button className={`qf ${onlyXi ? 'on' : ''}`} aria-pressed={onlyXi} onClick={() => toggleQuick('xi')} title={`Alineaciones publicadas en partidos de los próximos ${XI_WINDOW_MIN}' o en juego`}>
+              <span className="qf-ic qf-xi"><Check size={13} strokeWidth={3} /></span>XI confirmado <em>{xiCount}</em>
+            </button>
+            <button className={`qf ${onlyRef ? 'on' : ''}`} aria-pressed={onlyRef} onClick={() => toggleQuick('arb')} title="Árbitros que sacan claramente más amarillas que la media de su liga">
+              <span className="qf-ic qf-card" aria-hidden="true" />Alerta árbitro <em>{refCount}</em>
+            </button>
+          </div>
+        )}
+
         {error && <Empty>{error}</Empty>}
         {!fixtures && !error && <>{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={150} />)}</>}
-        {fixtures && groups.length === 0 && <Empty>No hay partidos con estos filtros.</Empty>}
+        {fixtures && groups.length === 0 && <Empty>{onlyXi || onlyRef ? `Ahora mismo ningún partido cumple ${onlyXi && onlyRef ? 'los dos filtros' : onlyXi ? '«XI confirmado» (alineaciones de la próxima hora)' : '«Alerta árbitro»'}. Las alineaciones salen ~1 h antes del inicio.` : 'No hay partidos con estos filtros.'}</Empty>}
 
         {groups.map((g, gi) => (
           <motion.section key={g[0].league.id} className="lg-group" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(gi * 0.03, 0.3) }}>
@@ -149,7 +169,12 @@ export default function Home() {
             </header>
             {g.map((f) => (
               <Link to={`/match/${f.id}`} key={f.id} className={`mrow ${f.status.live ? 'is-live' : ''}`}>
-                <div className="mrow-st"><StatusBadge f={f} /></div>
+                <div className="mrow-st"><StatusBadge f={f} />
+                  {(flags.xi(f) || flags.refAlert(f)) && <span className="mrow-flags">
+                    {flags.xi(f) && <span className="mf mf-xi" title="Alineaciones confirmadas"><Check size={11} strokeWidth={3} />XI</span>}
+                    {flags.refAlert(f) && <span className="mf mf-ref" title={`${flags.ref(f)!.name}: ${flags.ref(f)!.yellow.toFixed(1)} amarillas por partido${flags.ref(f)!.league ? ` (liga ${flags.ref(f)!.league!.toFixed(1)})` : ''}`}><i />{flags.ref(f)!.yellow.toFixed(1).replace('.', ',')}</span>}
+                  </span>}
+                </div>
                 <div className="mrow-teams">
                   <div className={`mt ${f.home.winner ? 'win' : ''}`}><Crest team={f.home} size={22} /><span>{f.home.name}</span><b>{f.goals.home ?? ''}</b></div>
                   <div className={`mt ${f.away.winner ? 'win' : ''}`}><Crest team={f.away} size={22} /><span>{f.away.name}</span><b>{f.goals.away ?? ''}</b></div>
