@@ -1094,3 +1094,28 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .mkp-item.on { opacity: .55; cursor: default; }
 .mkp-item:not(.on):hover { background: rgba(255,255,255,.03); }
 
+
+/* ===== Módulo de Combinadas: paleta «marcador de estadio» de la especificación ===== */
+.picks-page {
+  --panel: #162447; --panel2: #1b2c55; --line: #23355e; --line2: #2c4170;
+  --lime: #ffd100; --green: #10b981;
+}
+.picks-page .btn-primary, .picks-page .ask-send, .picks-page .pk-tabs button.on, .picks-page .pk-seg button.on, .picks-page .gate-mini em { color: #0b132b; }
+.cb-badges { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: rgba(0,0,0,.12); }
+.bdg { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.06); color: #c9d2e8; }
+.bdg.ok { background: rgba(16,185,129,.16); color: var(--green); }
+.bdg.warn { background: rgba(255,159,67,.14); color: #ffb877; }
+.bdg.info { background: rgba(92,200,255,.12); color: var(--cyan); }
+.cb-legctx { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.cb-xi { display: inline-flex; margin-left: 6px; font-style: normal; color: var(--green); }
+.cb-why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cb-odds { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cb-odds b { color: var(--text); font-size: 13.5px; }
+.ev-pos { font-style: normal; padding: 2px 8px; border-radius: 99px; background: rgba(16,185,129,.16); color: var(--green); font-weight: 800; font-size: 11.5px; }
+.cb-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.cb-act { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line2); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.cb-act:hover { border-color: var(--lime); }
+.cb-act.on { background: var(--lime); border-color: var(--lime); color: #0b132b; }
+.cb-target.in b { color: var(--green); }
+.cb-target.out b { color: #ffb877; }
+.cb-leg-p small { color: var(--muted); font-size: 11.5px; }

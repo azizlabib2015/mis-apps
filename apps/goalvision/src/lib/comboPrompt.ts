@@ -9,6 +9,7 @@ export function fixTypos(raw: string) {
   const R: [RegExp, string][] = [
     [/ (code|codes|coda|couta|cuta|quota|kuota|cota|cotas|cuotas|cuote) /g, ' cuota '],
     [/ (compartidos?|con partido|compartid) /g, ' con partidos '],
+    [/ (jerez|xeres|jeres|el jerez) /g, ' xerez '],
     [/ (premiere?|premie|premiers|primer league|premier lig|premierleague|la premier league) /g, ' premier '],
     [/ (la liga|liga santander|liga ea sports) /g, ' laliga '],
     [/ (bundes) /g, ' bundesliga '],
@@ -45,6 +46,7 @@ const WEEK = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 's
 export type Intent = {
   date?: string; from?: number; to?: number; types?: MarketType[]; n?: number; level?: Level; pm?: number; odds?: number;
   stake?: number; mine?: boolean; favLeagues?: boolean; live?: boolean; fresh?: boolean;
+  /** «quita…»: lo nombrado se quita en vez de ponerse */ remove?: boolean; removeTypes?: MarketType[]; nDelta?: number;
   understood: string[];
 };
 const NW = '(\\d+|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)';
@@ -95,6 +97,13 @@ export function parseIntent(raw: string, now = new Date()): Intent {
   if (/ (gana|ganador|ganar|victoria|resultado|1x2|quien gana|favorito|empate|doble oportunidad)/.test(t)) add('resultado');
   if (/ (jugador|jugadores|goleador|marcador|que marque|anotador)/.test(t)) add('jugador');
   if (types.length) out.types = types;
+  // Cambios parciales: «quita el partido del Arsenal», «quita los córners», «una selección más / menos»
+  if (/ (quita|quitame|quitar|quitale|elimina|eliminar|borra|borrar|saca|sacar|descarta|descartar|fuera|sin) /.test(t) && !/ sin limite /.test(t)) {
+    out.remove = true;
+    if (out.types) { out.removeTypes = out.types; out.types = undefined; say(`sin ${out.removeTypes.join(', ')}`); }
+  }
+  if (/ ((una|otra) (seleccion|selecciones) mas|(anade|pon|mete) (una|otra)( seleccion| selecciones)?|una mas) /.test(t)) { out.nDelta = 1; say('+1 selección'); }
+  else if (/ (una (seleccion|selecciones) menos|una menos|(quita|quitame) una( seleccion| selecciones)?) /.test(t)) { out.nDelta = -1; say('−1 selección'); }
 
   // Tamaño de la combinada: «7 selecciones», «selecciones 6», «combinada de/con 5», «con 5», «triple»…
   const NOTN = '(?! ?(?:€|euros?|eur|pavos|por partido|goles|gol|corners|tarjetas|remates|tiros|cuota|horas?|h |:))';

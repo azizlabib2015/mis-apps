@@ -6,7 +6,8 @@ import { ArrowLeft, Check, ChevronDown, Clock, RefreshCw, Search, Send, SlidersH
 import { useMeta } from '../App';
 import { api, type Fixture } from '../api';
 import { buildMarkets } from '../lib/model';
-import { legsFor, type Leg } from '../lib/combo';
+import { refereeStats } from '../lib/extra';
+import { hasDetailedStats, legsFor, type Leg } from '../lib/combo';
 import ComboBuilder from '../components/ComboBuilder';
 import { MemberGate, useMember } from '../components/MemberGate';
 import { getPref, setPref } from '../lib/auth';
@@ -16,7 +17,7 @@ import { MARKET_TYPES } from '../lib/combo';
 import { Flag } from '../components/Icons';
 
 /** Combinadas: filtros de día, horas, ligas y equipo + asistente de texto que arma la combinada con los datos de la app. */
-type P = { p1: number; pX: number; p2: number; legs: Leg[]; lineups: boolean; at: number };
+type P = { p1: number; pX: number; p2: number; legs: Leg[]; lineups: boolean; at: number; ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean };
 const probs = new Map<string, P | null>(); // caché de la sesión
 const failedOnce = new Set<string>(); const retried = new Set<string>();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -26,6 +27,7 @@ const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 const EXAMPLES = ['Cuota 5 con partidos de la Premier hoy', 'Combinada segura de córners y tarjetas de 16 a 20', 'Tiros a puerta y remates del Betis', 'Triple arriesgada de goles y ambos marcan mañana por la tarde'];
 
 const PREF_KEYS = ['de', 'a', 'mk', 'n', 'nivel', 'pm', 'pend'] as const;
+const DEFAULT_MK = ['resultado', 'goles', 'corners', 'tarjetas', 'puerta'];
 
 export default function Picks() {
   const member = useMember();
@@ -123,7 +125,7 @@ function PicksInner() {
         if (probs.has(k)) continue;
         // hasta 3 intentos: las fuentes a veces fallan si se piden muchos partidos a la vez
         let ok = false;
-        for (let attempt = 0; attempt < 3 && alive && !ok; attempt++) {
+        for (let attempt = 0; attempt < 3 && alive && !ok; attempt++) { // 1 intento + 2 reintentos
           try {
             if (attempt) await new Promise((r) => setTimeout(r, attempt * 1500));
             // análisis + alineaciones (si ya están publicadas)
@@ -131,11 +133,23 @@ function PicksInner() {
               api.analysis(f.id),
               Promise.race([api.match(f.id).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 7000))]),
             ]);
-            const mk = buildMarkets(a);
+            // árbitro: su media de tarjetas y faltas ajusta esos mercados (encogida hacia la media de la liga)
+            const fx = md?.fixture || f;
+            const refInfo = fx.refereeInfo || (fx.referee ? { name: fx.referee, id: null } : null);
+            const refLeague = fx.fm?.leagueId ?? (fx.lp?.compId ? 700000 + fx.lp.compId : null);
+            const rs = refInfo ? await Promise.race([refereeStats(refInfo, refLeague).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4000))]) : null;
+            const refF = rs && rs.n >= 3 && rs.league && rs.league.n >= 30
+              ? (() => { const sh = (v: number | null, lg: number | null) => (v == null || !lg ? 1 : Math.max(0.75, Math.min(1.35, ((rs.n * v + 8 * lg) / (rs.n + 8)) / lg))); return { refCardsF: sh(rs.yellow, rs.league.yellow), refFoulsF: sh(rs.fouls, rs.league.fouls) }; })()
+              : {};
+            const mk = buildMarkets(a, undefined, refF);
             const lineups = md?.lineups?.filter((l) => l.startXI?.length >= 11) || [];
             let legs: Leg[] = [];
             try { legs = legsFor(f, a, mk, lineups.length ? lineups : null); } catch (e) { console.warn('legsFor', f.id, e); }
-            probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2, legs, lineups: lineups.length >= 2, at: Date.now() }); failedOnce.delete(k); ok = true;
+            const regional = !hasDetailedStats(f, mk);
+            probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2, legs, lineups: lineups.length >= 2, at: Date.now(),
+              ref: rs && rs.n >= 3 && rs.yellow != null && refInfo ? { name: refInfo.name, yellow: rs.yellow } : null,
+              regional, limited: !regional && (!mk.corners || !mk.cards || !mk.shots) });
+            failedOnce.delete(k); ok = true;
           } catch (e) { console.warn('analysis', f.id, attempt, e); }
         }
         if (!ok && alive) { probs.set(k, null); failedOnce.add(k); }
@@ -164,6 +178,7 @@ function PicksInner() {
     return () => clearInterval(t);
   }, [candidates]);
   const lineupOk = Object.fromEntries(candidates.map((f) => [String(f.id), !!probs.get(String(f.id))?.lineups]));
+  const matchInfo = Object.fromEntries(candidates.map((f) => { const e = probs.get(String(f.id)); return [String(f.id), { ref: e?.ref ?? null, regional: !!e?.regional, limited: !!e?.limited }]; }));
   const done = candidates.length - todo.length;
   const legs = candidates.flatMap((f) => probs.get(String(f.id))?.legs || []);
 
@@ -184,8 +199,8 @@ function PicksInner() {
     setMany({
       date: d === today ? null : d,
       de: intent.from != null ? String(intent.from) : keep('de'), a: intent.to != null ? String(intent.to) : keep('a'),
-      mk: intent.types ? intent.types.join(',') : keep('mk'),
-      n: intent.n ? String(intent.n) : intent.odds ? null : keep('n'),
+      mk: intent.types ? intent.types.join(',') : intent.removeTypes ? ((keep('mk') || DEFAULT_MK.join(',')).split(',').filter((x) => !intent.removeTypes!.includes(x as never)).join(',') || 'resultado') : keep('mk'),
+      n: intent.n ? String(intent.n) : intent.nDelta ? String(Math.max(1, Math.min(10, Number(sp.get('n') || 4) + intent.nDelta))) : intent.odds ? null : keep('n'),
       nivel: intent.level ? (intent.level === 'equilibrada' && !intent.odds ? null : intent.level) : keep('nivel'),
       cuota: intent.odds ? String(intent.odds) : intent.n ? null : keep('cuota'),
       pm: intent.pm ? (intent.pm >= 10 ? 'all' : intent.pm === 1 ? null : String(intent.pm)) : keep('pm'),
@@ -204,6 +219,19 @@ function PicksInner() {
     const r = resolveEntities(ask.text, inRange, [], meta?.leagues || []);
     const found: string[] = [], warn: string[] = [];
     const upd: Record<string, string | null> = {};
+    if (ask.intent.remove && (r.matches.length || r.leagues.length)) {
+      const cur = spRef.current;
+      if (r.matches.length) {
+        const from = (cur.get('pt') || '').split(',').filter(Boolean);
+        const list = (from.length ? from : base.map((f) => String(f.id))).filter((id) => !r.matches.some((m) => String(m.id) === id));
+        upd.pt = list.join(',') || null; found.push(...r.matches.map((m) => `sin ${m.home.name} - ${m.away.name}`));
+      } else {
+        const from = (cur.get('ligas') || '').split(',').filter(Boolean).map(Number);
+        const list = (from.length ? from : leagues.map((l) => l.id)).filter((id) => !r.leagues.includes(id));
+        upd.ligas = list.join(',') || null; found.push(...r.leagueNames.map((n) => `sin ${n}`));
+      }
+      setMany(upd); setAsk({ ...ask, stage: 'players', found, warn }); return;
+    }
     if (r.leagues.length) { upd.ligas = r.leagues.join(','); upd.pt = null; upd.eq = null; found.push(...r.leagueNames); }
     const ms = r.matches.filter((f) => !r.leagues.length || r.leagues.includes(f.league.id));
     if (ms.length) { upd.pt = ms.map((f) => String(f.id)).join(','); upd.eq = null; found.push(...ms.map((f) => `${f.home.name} - ${f.away.name}`)); if (ms.length === 1 && !ask.intent.pm) upd.pm = 'all'; }
@@ -218,14 +246,17 @@ function PicksInner() {
     if (!ask || ask.stage !== 'players' || !fixtures || todo.length) return;
     const names = [...new Set(legs.filter((l) => l.player).map((l) => l.player!))];
     const r = resolveEntities(ask.text, [], names);
-    if (r.players.length) setMany({ jug: r.players.join('|') });
+    if (r.players.length) {
+      const cur = (spRef.current.get('jug') || '').split('|').filter(Boolean);
+      setMany({ jug: ask.intent.remove ? cur.filter((p) => !r.players.includes(p)).join('|') || null : r.players.join('|') });
+    }
     setAsk({ ...ask, stage: 'done', found: [...ask.found, ...r.players] });
   }, [ask, fixtures, todo.length, legs.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // al terminar, baja a la combinada
   useEffect(() => { if (ask?.stage === 'done') setTimeout(() => document.querySelector('.cb-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }, [ask?.stage]);
   const summary = ask ? [
     ...ask.intent.understood,
-    ...(ask.intent.types ? [ask.intent.types.length >= MARKET_TYPES.length ? 'todos los mercados' : ask.intent.types.map((t) => MARKET_TYPES.find((m) => m.id === t)!.label.toLowerCase()).join(', ')] : []),
+    ...(ask.intent.types && !ask.intent.remove ? [ask.intent.types.length >= MARKET_TYPES.length ? 'todos los mercados' : ask.intent.types.map((t) => MARKET_TYPES.find((m) => m.id === t)!.label.toLowerCase()).join(', ')] : []),
     ...ask.found,
   ] : [];
   const wantN = Number(sp.get('n') || 0);
@@ -318,7 +349,7 @@ function PicksInner() {
 
       <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues} collapsed={!showFilters} onResult={setResult}
         scoped={candidates} legs={legs} done={done} noData={candidates.filter((f) => probs.has(String(f.id)) && !(probs.get(String(f.id))?.legs.length))}
-        lineupOk={lineupOk}
+        lineupOk={lineupOk} matchInfo={matchInfo}
         capped={capped ? { shown: MAX_AUTO, total: base.length, all: () => setAnalyzeAll(true) } : undefined}
         onRetry={() => { candidates.forEach((f) => { const k = String(f.id); if (!probs.get(k)?.legs.length) { probs.delete(k); retried.delete(k); } }); bump((x) => x + 1); }} />
       </>

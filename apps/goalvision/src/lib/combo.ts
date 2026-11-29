@@ -24,7 +24,8 @@ export const MARKET_TYPES: { id: MarketType; label: string }[] = [
   { id: 'corners', label: 'Córners' }, { id: 'tarjetas', label: 'Tarjetas' }, { id: 'faltas', label: 'Faltas' }, { id: 'remates', label: 'Remates' },
   { id: 'puerta', label: 'Tiros a puerta' }, { id: 'jugador', label: 'Jugadores' },
 ];
-export type Leg = { id: string; fixtureId: string; type: MarketType; label: string; p: number; detail?: string; family?: string; player?: string; lineup?: 'ok' | 'pending' };
+export type Leg = { id: string; fixtureId: string; type: MarketType; label: string; p: number; detail?: string; family?: string; player?: string; lineup?: 'ok' | 'pending';
+  /** cuota real de Bet365 si la hay (1X2 y goles) */ book?: number };
 /** Familia de mercado: total, local, visitante o jugador. Dos selecciones de la misma familia se contradicen o se solapan. */
 const familyOf = (l: Leg) => l.family || (l.type === 'resultado' ? 'res' : l.type === 'ambos' ? 'btts' : l.id.split(':').slice(1, -1).join(':') || l.type);
 export type Level = 'segura' | 'equilibrada' | 'atrevida';
@@ -40,7 +41,21 @@ const ou = (base: string, kind: string, line: number, over: number, type: Market
 ];
 
 /** Todas las selecciones posibles de un partido. */
+/** ¿Tiene el partido estadísticas detalladas (córners, tarjetas, tiros, jugadores)? Las regionales y la Tercera no. */
+export const hasDetailedStats = (f: Fixture, mk: Markets) => !String(f.id).startsWith('lp_') && !!(mk.corners || mk.shots || mk.sot);
+const BASIC: MarketType[] = ['resultado', 'goles', 'ambos'];
+
 export function legsFor(f: Fixture, a: Analysis, mk: Markets, lineups?: Lineup[] | null): Leg[] {
+  const all = legsForAll(f, a, mk, lineups);
+  // Cuotas reales de Bet365 (1X2 y más/menos goles) para comparar con la justa
+  const bo = a.book?.odds || {};
+  const bookKey = (l: Leg) => { const k = l.id.slice(String(f.id).length + 1); return k === '1' || k === 'X' || k === '2' ? k : k.startsWith('g:') ? k.slice(2) : null; };
+  for (const l of all) { const k = bookKey(l); if (k && bo[k] > 1) l.book = bo[k]; }
+  // Regionales / Tercera: solo 1X2, doble oportunidad, goles y ambos marcan
+  return hasDetailedStats(f, mk) ? all : all.filter((l) => BASIC.includes(l.type) && !/:g[12]:/.test(l.id));
+}
+
+function legsForAll(f: Fixture, a: Analysis, mk: Markets, lineups?: Lineup[] | null): Leg[] {
   const fid = String(f.id), H = f.home.name, A = f.away.name;
   const L: Leg[] = [
     { id: `${fid}:1`, fixtureId: fid, type: 'resultado', label: `Gana ${H}`, p: mk.p1 },
@@ -212,7 +227,9 @@ export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; l
     return out;
   };
   const strict = pick(true), loose = pick(false);
-  const score = (l: Leg) => 1 - Math.abs(l.p - target) * 2 + l.p * 0.2 + jitter();
+  // nota: cerca del objetivo del nivel, algo más si es probable y bonus si Bet365 paga por encima de lo justo (EV+)
+  const ev = (l: Leg) => (l.book ? Math.max(-0.1, Math.min(0.15, l.p * l.book - 1)) : 0);
+  const score = (l: Leg) => 1 - Math.abs(l.p - target) * 2 + l.p * 0.2 + ev(l) * 1.5 + jitter();
   strict.sort((x, y) => score(y) - score(x)); loose.sort((x, y) => score(y) - score(x));
 
   const out: Leg[] = [];
@@ -267,14 +284,18 @@ export function buildForOdds(all: Leg[], opts: { types: MarketType[]; perMatch: 
   for (const level of lvls) for (const n of ns) {
     const legs = buildCombo(all, { ...opts, n, level });
     if (!legs.length) continue;
-    const p = comboProb(legs), err = Math.abs(Math.log(1 / p) - Math.log(opts.target));
+    const odd = legs.reduce((s2, l) => s2 * (l.book ?? 1 / l.p), 1);
+    const p = comboProb(legs), err = Math.abs(Math.log(odd) - Math.log(opts.target)) + (Math.abs(odd / opts.target - 1) <= 0.1 ? 0 : 0.05);
     // a igualdad de cercanía, mejor menos selecciones (más probable)
     if (!best || err < best.err - 0.02 || (Math.abs(err - best.err) <= 0.02 && legs.length < best.legs.length)) best = { legs, err, p };
   }
   // si con el límite por partido no se llega a la cuota, se permite repetir partido
-  if (best && opts.perMatch < 3 && 1 / best.p < opts.target * 0.75) {
+  if (best && opts.perMatch < 3 && 1 / best.p < opts.target * 0.9) {
     const more: Leg[] = buildForOdds(all, { ...opts, perMatch: opts.perMatch + 1 });
     if (more.length && Math.abs(Math.log(1 / comboProb(more)) - Math.log(opts.target)) < best.err) return more;
   }
   return best?.legs ?? [];
 }
+
+/** Cuota de la combinada: la de Bet365 donde la hay y la justa en el resto. */
+export const comboOdd = (legs: Leg[]) => legs.reduce((s, l) => s * (l.book ?? 1 / l.p), 1);

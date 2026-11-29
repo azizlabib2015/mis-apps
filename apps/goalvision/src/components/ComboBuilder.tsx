@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Clock, Copy, Minus, Pin, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
+import { Check, Clock, Copy, Flag, Info, Minus, Pin, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import type { Fixture } from '../api';
 import { getPref, setPref } from '../lib/auth';
-import { LEVELS, MARKET_TYPES, buildCombo, buildForOdds, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
+import { LEVELS, MARKET_TYPES, buildCombo, buildForOdds, comboOdd, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
 import { Empty, Skeleton, fmtTime } from './ui';
 
 const DEFAULT_TYPES: MarketType[] = ['resultado', 'goles', 'corners', 'tarjetas', 'puerta'];
@@ -14,11 +14,12 @@ type Props = {
   sp: URLSearchParams; set: (k: string, v: string | null) => void; setMany: (o: Record<string, string | null>) => void;
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
   leagues: { id: number; name: string; country: string; n: number }[];
-  noData?: Fixture[]; onRetry?: () => void; lineupOk?: Record<string, boolean>; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
+  noData?: Fixture[]; onRetry?: () => void; lineupOk?: Record<string, boolean>;
+  matchInfo?: Record<string, { ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean }>; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped, lineupOk = {} }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped, lineupOk = {}, matchInfo = {} }: Props) {
   const players = (sp.get('jug') || '').split('|').filter(Boolean);
   const leagueSel = (sp.get('ligas') || '').split(',').filter(Boolean);
   const [pq, setPq] = useState('');
@@ -48,6 +49,10 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const pinned = (sp.get('fix') || '').split('|').filter(Boolean);
   const setPinned = (f: (p: string[]) => string[]) => set('fix', f(pinned).join('|') || null);
   const [openMk, setOpenMk] = useState<string | null>(null);
+  // «Cambiar» una selección: las demás se quedan como están (bloqueo suave, sin marcarlas como fijadas)
+  const [keepIds, setKeepIds] = useState<string[]>([]);
+  const filterSig = [sp.get('mk'), sp.get('n'), sp.get('nivel'), sp.get('pm'), sp.get('pt'), sp.get('jug'), sp.get('cuota'), sp.get('ligas'), sp.get('de'), sp.get('a'), sp.get('date')].join('|');
+  useEffect(() => { setKeepIds([]); }, [filterSig]);
   const [mkCat, setMkCat] = useState<string>('');
   const [seed, setSeed] = useState(1);
   const [copied, setCopied] = useState(false);
@@ -56,10 +61,10 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const target = Number((sp.get('cuota') || '').replace(',', '.')) > 1 ? Number(sp.get('cuota')!.replace(',', '.')) : null;
   const combo = useMemo(() => {
     if (!types.length) return [];
-    const forced = pinned.map((id) => allLegs.find((l) => l.id === id)).filter(Boolean) as Leg[];
+    const forced = [...new Set([...pinned, ...keepIds])].map((id) => allLegs.find((l) => l.id === id)).filter((l): l is Leg => !!l && !exclude.has(l.id));
     if (target) return buildForOdds(legs, { types, perMatch, exclude, seed, players, forced, target, n: sp.has('n') ? n : undefined, level: sp.has('nivel') ? level : undefined });
     return buildCombo(legs, { types, n: Math.max(n, forced.length), level, perMatch, exclude, seed, players, forced });
-  }, [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|'), target, sp.has('n'), sp.has('nivel'), pinned.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|'), target, sp.has('n'), sp.has('nivel'), pinned.join(','), keepIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = comboProb(combo);
   useEffect(() => { onResult?.({ count: combo.length, odd: total > 0 ? 1 / total : 0, p: total, pending: scoped.length - done > 0 }); }, [combo.length, total, scoped.length, done]); // eslint-disable-line react-hooks/exhaustive-deps
   // Simulador: importe + cuota real de tu casa en cada selección (si no la pones, se usa la justa)
@@ -67,8 +72,9 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   useEffect(() => { const v = sp.get('imp'); if (v) { setStakeS(v); const n = Number(v); if (n > 0) setPref('stake', n); } }, [sp.get('imp')]); // eslint-disable-line react-hooks/exhaustive-deps
   const [myOdds, setMyOdds] = useState<Record<string, string>>({});
   const num = (x: string) => { const v = Number(String(x).replace(',', '.')); return Number.isFinite(v) && v > 1 ? v : null; };
-  const legOdd = (l: Leg) => num(myOdds[l.id] || '') ?? 1 / l.p;
+  const legOdd = (l: Leg) => num(myOdds[l.id] || '') ?? l.book ?? 1 / l.p;
   const usesMine = combo.some((l) => num(myOdds[l.id] || ''));
+  const usesBook = !usesMine && combo.some((l) => l.book);
   const totalOdd = combo.reduce((acc, l) => acc * legOdd(l), 1);
   const st = Math.max(0, Number(stake.replace(',', '.')) || 0);
   const payout = st * totalOdd, ev = total * payout - st;
@@ -162,7 +168,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
           <header className="cb-head">
             <div>
               <h2>Tu combinada</h2>
-              {target && <button className="cb-target" onClick={() => set('cuota', null)} aria-label="Quitar cuota objetivo">Objetivo cuota {String(target).replace('.', ',')} {combo.length > 0 && <>→ <b>{odd(total).replace('.', ',')}</b></>}<X size={13} /></button>}
+              {target && <button className={`cb-target ${combo.length && Math.abs(comboOdd(combo) / target - 1) <= 0.1 ? 'in' : 'out'}`} onClick={() => set('cuota', null)} aria-label="Quitar cuota objetivo">Objetivo {String(target).replace('.', ',')} {combo.length > 0 && <>→ <b>{comboOdd(combo).toFixed(2).replace('.', ',')}</b> {Math.abs(comboOdd(combo) / target - 1) <= 0.1 ? '· en margen' : '· fuera ±10%'}</>}<X size={13} /></button>}
               {capped && <small className="cb-capped">Uso los {capped.shown} partidos más relevantes de {capped.total} (tus ligas y las principales). <button className="link" onClick={capped.all}>Analizar todos</button> o filtra por liga u horas.</small>}
               <small className="muted">{pending > 0 ? <><RefreshCw size={12} className="spin" /> Analizando {done}/{scoped.length} partidos…</> : `${scoped.length} ${scoped.length === 1 ? 'partido analizado' : 'partidos analizados'}`}</small>
             </div>
@@ -178,21 +184,34 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
                 return (
                   <div key={fid} className="cb-group">
                     {f && <Link to={`/match/${f.id}`} className="cb-ghead"><span className="cb-gtime">{fmtTime(f.date)}</span><span className="cb-gteams"><b>{f.home.name} - {f.away.name}</b><small>{f.league.name}</small></span><span className="cb-gp">{ls.length} · {pc(comboProb(ls))}</span></Link>}
-                    <div className={`cb-lineup ${lineupOk[fid] ? 'ok' : ''}`}>{lineupOk[fid] ? <><Check size={13} />Alineaciones confirmadas: solo titulares en las selecciones de jugadores</> : <><Clock size={13} />Alineaciones sin confirmar (salen ~1 h antes): uso titulares habituales y lo vuelvo a mirar</>}</div>
+                    <div className="cb-badges">
+                      {matchInfo[fid]?.regional ? <span className="bdg info"><Info size={12} />Cobertura regional: solo resultado, goles y ambos marcan</span>
+                        : lineupOk[fid] ? <span className="bdg ok"><Check size={12} />XI confirmado</span> : <span className="bdg warn"><Clock size={12} />XI pendiente de confirmar</span>}
+                      {matchInfo[fid]?.ref && <span className="bdg" title={matchInfo[fid]!.ref!.name}><Flag size={12} />Árbitro: {matchInfo[fid]!.ref!.yellow.toFixed(1).replace('.', ',')} tarj.</span>}
+                      {matchInfo[fid]?.limited && <span className="bdg warn">Datos limitados</span>}
+                    </div>
                     <ol className="cb-legs">
                       {ls.map((l) => (
                         <li key={l.id} className={`cb-leg ${combo.length > 2 && l.p === Math.min(...combo.map((x) => x.p)) && l.p < combo.reduce((a, x) => a + x.p, 0) / combo.length - 0.04 ? 'weak' : ''}`}>
                           <div className="cb-leg-main">
-                            <span className="cb-tag">{MARKET_TYPES.find((m) => m.id === l.type)?.label}{pinned.includes(l.id) && <em className="cb-pin"><Pin size={11} />fijada</em>}</span>
+                            {f && <span className="cb-legctx">{f.league.name} · {fmtTime(f.date)}</span>}
+                            <span className="cb-tag">{MARKET_TYPES.find((m) => m.id === l.type)?.label}{pinned.includes(l.id) && <em className="cb-pin"><Pin size={11} />fijada</em>}{l.lineup === 'ok' && <em className="cb-xi">titular</em>}</span>
                             <b>{l.label}</b>
-                            {l.detail && <small className="muted">{l.detail}</small>}
+                            {l.detail && <small className="muted cb-why">{l.detail}</small>}
+                            <span className="cb-odds">
+                              {l.book ? <><span>Bet365 <b>{l.book.toFixed(2)}</b></span><span>Justa <b>{odd(l.p)}</b></span>{l.p * l.book - 1 > 0.02 && <em className="ev-pos">EV+ {Math.round((l.p * l.book - 1) * 100)}%</em>}</> : <span>Justa <b>{odd(l.p)}</b></span>}
+                            </span>
                             <label className="cb-odd">Tu cuota
-                              <input inputMode="decimal" placeholder={odd(l.p)} value={myOdds[l.id] || ''} onChange={(e) => setMyOdds((o) => ({ ...o, [l.id]: e.target.value }))} aria-label={`Cuota de tu casa para ${l.label}`} />
+                              <input inputMode="decimal" placeholder={l.book ? l.book.toFixed(2) : odd(l.p)} value={myOdds[l.id] || ''} onChange={(e) => setMyOdds((o) => ({ ...o, [l.id]: e.target.value }))} aria-label={`Cuota de tu casa para ${l.label}`} />
                               {num(myOdds[l.id] || '') && <em className={num(myOdds[l.id])! * l.p > 1.02 ? 'v-up' : num(myOdds[l.id])! * l.p < 0.98 ? 'v-down' : ''}>{num(myOdds[l.id])! * l.p > 1.02 ? 'con valor' : num(myOdds[l.id])! * l.p < 0.98 ? 'paga poco' : 'justa'}</em>}
                             </label>
+                            <span className="cb-acts">
+                              <button className={`cb-act ${pinned.includes(l.id) ? 'on' : ''}`} onClick={() => setPinned((p) => (p.includes(l.id) ? p.filter((x) => x !== l.id) : [...p, l.id]))} aria-pressed={pinned.includes(l.id)}><Pin size={14} />{pinned.includes(l.id) ? 'Desfijar' : 'Fijar'}</button>
+                              {!pinned.includes(l.id) && <button className="cb-act" onClick={() => { setKeepIds(combo.filter((x) => x.id !== l.id).map((x) => x.id)); setExclude((s2) => new Set(s2).add(l.id)); }}><RefreshCw size={14} />Cambiar</button>}
+                            </span>
                           </div>
-                          <div className="cb-leg-p"><b>{pc(l.p)}</b><small>justa {odd(l.p)}</small></div>
-                          <button className="cb-x" aria-label={`Quitar ${l.label}`} onClick={() => { if (pinned.includes(l.id)) setPinned((p) => p.filter((x) => x !== l.id)); else setExclude((s) => new Set(s).add(l.id)); }}><X size={16} /></button>
+                          <div className="cb-leg-p"><b>{pc(l.p)}</b><small>prob.</small></div>
+                          <button className="cb-x" aria-label={`Quitar ${l.label}`} onClick={() => { if (pinned.includes(l.id)) setPinned((p) => p.filter((x) => x !== l.id)); setKeepIds((k) => k.filter((x) => x !== l.id)); setExclude((s2) => new Set(s2).add(l.id)); }}><X size={16} /></button>
                         </li>
                       ))}
                     </ol>
@@ -242,14 +261,14 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
               <label className="cb-stake">Apuestas
                 <span><input inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} aria-label="Importe de la apuesta" />€</span>
               </label>
-              <div><small>Cuota total</small><b>{totalOdd.toFixed(2)}</b><em>{usesMine ? 'con tus cuotas' : 'cuotas justas'}</em></div>
+              <div><small>Cuota total</small><b>{totalOdd.toFixed(2)}</b><em>{usesMine ? 'con tus cuotas' : usesBook ? 'Bet365 + justas' : 'cuotas justas'}</em></div>
               <div><small>Cobrarías</small><b className="lime">{eur(payout)}</b><em>beneficio {eur(payout - st)}</em></div>
-              {usesMine && <div><small>A la larga</small><b className={ev >= 0 ? 'ok' : 'bad'}>{ev >= 0 ? '+' : ''}{eur(ev)}</b><em>{ev >= 0 ? 'te sale a cuenta' : 'la casa gana'}</em></div>}
+              {(usesMine || usesBook) && <div><small>Ventaja (EV)</small><b className={ev >= 0 ? 'ok' : 'bad'}>{ev >= 0 ? '+' : ''}{st > 0 ? ((ev / st) * 100).toFixed(1) : '0'}%</b><em>{ev >= 0 ? `a la larga +${eur(ev)}` : `a la larga ${eur(ev)}`}</em></div>}
             </div>
           )}
           {sameMatch && <p className="muted cb-note">Hay varias selecciones del mismo partido: no son independientes, así que la probabilidad real puede ser algo distinta.</p>}
           <div className="cb-actions">
-            <button className="chip" onClick={() => { setSeed((s) => s + 1); }}><Shuffle size={15} />Otra combinación</button>
+            <button className="chip" onClick={() => { setKeepIds([]); setSeed((s) => s + 1); }}><Shuffle size={15} />Otra combinación</button>
             {exclude.size > 0 && <button className="chip" onClick={() => setExclude(new Set())}>Recuperar quitadas ({exclude.size})</button>}
             {combo.length > 0 && <button className="chip" onClick={copy}><Copy size={15} />{copied ? 'Copiada' : 'Copiar'}</button>}
           </div>
