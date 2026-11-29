@@ -8,7 +8,6 @@ import { api, type Fixture } from '../api';
 import { buildMarkets } from '../lib/model';
 import { legsFor, type Leg } from '../lib/combo';
 import ComboBuilder from '../components/ComboBuilder';
-import XPicks from '../components/XPicks';
 import { MemberGate, useMember } from '../components/MemberGate';
 import { getPref, setPref } from '../lib/auth';
 import { useFavs } from '../lib/favs';
@@ -108,11 +107,8 @@ function PicksInner() {
     ((LEAGUE_ORDER as Map<number, number>).get(a.league.id) ?? 999) - ((LEAGUE_ORDER as Map<number, number>).get(b.league.id) ?? 999) ||
     Date.parse(a.date) - Date.parse(b.date)), [base, favs]);
   const MAX_AUTO = 40;
-  const xView = sp.get('vista') === 'x';
-  // en «Desde X» solo se analizan los partidos que salen en el texto pegado
-  const xPool = useMemo(() => (fixtures || []).filter((f) => !f.status.finished || xView), [fixtures, xView]);
-  const candidates = useMemo(() => (matchSel.length ? (xView ? xPool : base).filter((f) => matchSel.includes(String(f.id))) : xView ? [] : analyzeAll ? ranked : ranked.slice(0, MAX_AUTO)), [base, ranked, matchSel.join(','), analyzeAll, xView, xPool]); // eslint-disable-line react-hooks/exhaustive-deps
-  const capped = !xView && !matchSel.length && !analyzeAll && base.length > MAX_AUTO;
+  const candidates = useMemo(() => (matchSel.length ? base.filter((f) => matchSel.includes(String(f.id))) : analyzeAll ? ranked : ranked.slice(0, MAX_AUTO)), [base, ranked, matchSel.join(','), analyzeAll]); // eslint-disable-line react-hooks/exhaustive-deps
+  const capped = !matchSel.length && !analyzeAll && base.length > MAX_AUTO;
 
   // calcula probabilidades de los candidatos, 4 a la vez
   const todo = candidates.filter((f) => !probs.has(String(f.id)));
@@ -252,16 +248,7 @@ function PicksInner() {
         <p className="muted">Pídela con tus palabras o ajusta los filtros. Todo sale de los datos de la app: goles, córners, tarjetas, remates, tiros a puerta y jugadores.</p>
       </header>
 
-      <div className="pk-tabs" role="tablist">
-        <button role="tab" aria-selected={!xView} className={!xView ? 'on' : ''} onClick={() => setMany({ vista: null, pt: null })}>Crear</button>
-        <button role="tab" aria-selected={xView} className={xView ? 'on' : ''} onClick={() => setMany({ vista: 'x', pt: null, fix: null })}>Desde X</button>
-      </div>
-
-      {xView ? (
-        <XPicks fixtures={xPool} legs={legs} pending={candidates.length - done}
-          focus={(ids) => setMany({ pt: ids.join(',') })}
-          useIt={(o) => setMany({ vista: null, pt: o.pt.join(','), fix: o.fix.join('|'), n: String(o.n), mk: o.mk.join(','), cuota: null, pm: 'all' })} />
-      ) : (<>
+      <>
       <section className="ask card">
         <form className="ask-form" onSubmit={(e) => { e.preventDefault(); submit(q); }}>
           <Sparkles size={18} className="ask-ic" />
@@ -334,7 +321,7 @@ function PicksInner() {
         lineupOk={lineupOk}
         capped={capped ? { shown: MAX_AUTO, total: base.length, all: () => setAnalyzeAll(true) } : undefined}
         onRetry={() => { candidates.forEach((f) => { const k = String(f.id); if (!probs.get(k)?.legs.length) { probs.delete(k); retried.delete(k); } }); bump((x) => x + 1); }} />
-      </>)}
+      </>
       <p className="muted pk-note">Las probabilidades salen del modelo estadístico de la app. Son orientativas, no una garantía.</p>
     </div>
   );
