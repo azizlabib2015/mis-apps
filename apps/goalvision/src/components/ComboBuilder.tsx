@@ -84,7 +84,12 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const legOdd = (l: Leg) => num(myOdds[l.id] || '') ?? l.book ?? 1 / l.p;
   const usesMine = combo.some((l) => num(myOdds[l.id] || ''));
   const usesBook = !usesMine && combo.some((l) => l.book);
-  const totalOdd = combo.reduce((acc, l) => acc * legOdd(l), 1);
+  // Las selecciones sin cuota real usan la justa; si van correlacionadas (mismo partido), su parte justa se corrige
+  // con la correlación para que el EV salga sólo de las cuotas reales y no de la dependencia entre selecciones.
+  const realOdd = (l: Leg) => num(myOdds[l.id] || '') ?? l.book ?? null;
+  const lift = combo.length ? total / Math.max(1e-9, comboProb(combo)) : 1;
+  const fairLegs = combo.filter((l) => realOdd(l) == null);
+  const totalOdd = combo.reduce((acc, l) => acc * legOdd(l), 1) / (fairLegs.length ? lift : 1);
   const st = Math.max(0, Number(stake.replace(',', '.')) || 0);
   const payout = st * totalOdd, ev = total * payout - st;
   // Quarter-Kelly: 0,25 × EV / (cuota − 1), en % de la banca
