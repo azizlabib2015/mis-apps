@@ -16,6 +16,8 @@ import type { TabKey } from '../pages/Match';
 import { MarketDetail, type MarketPick } from './MarketDetail';
 import type { RefStats } from '../lib/extra';
 import { GoalIcon } from './Icons';
+import DetailedMatchStats from './match/DetailedMatchStats';
+import PlayerBetDrawer from './match/PlayerBetDrawer';
 
 const ICON: Record<string, React.ReactNode> = { flame: <Flame size={16} />, shield: <Shield size={16} />, swap: <Repeat size={16} />, trend: <TrendingUp size={16} />, down: <ArrowDownRight size={16} />, clock: <Clock size={16} />, card: <span className="ico-card" />, ban: <Ban size={16} />, history: <History size={16} />, flag: <Flag size={16} />, whistle: <span className="ico-whistle">🫳</span> };
 const tip = { contentStyle: { background: '#0f1522', border: '1px solid #253047', borderRadius: 10, fontSize: 12 }, cursor: { fill: 'rgba(255,255,255,.04)' } };
@@ -248,7 +250,17 @@ const STAT_ORDER: [string, string, string?][] = [
   ['Shots insidebox', 'Tiros dentro del área'], ['Shots outsidebox', 'Tiros fuera del área'], ['Corner Kicks', 'Córners'], ['Offsides', 'Fueras de juego'], ['Fouls', 'Faltas'],
   ['Yellow Cards', 'Tarjetas amarillas'], ['Red Cards', 'Tarjetas rojas'], ['Goalkeeper Saves', 'Paradas'], ['Total passes', 'Pases'], ['Passes accurate', 'Pases precisos'], ['Passes %', 'Precisión de pase', '%'],
 ];
-export function StatsTab({ m, a }: { m: MatchDetail; a: Analysis | null }) {
+export function StatsTab({ m, a, rs }: { m: MatchDetail; a: Analysis | null; rs?: RefStats | null }) {
+  const f = m.fixture;
+  const hs = m.statistics.find((s) => s.teamId === f.home.id)?.stats, as = m.statistics.find((s) => s.teamId === f.away.id)?.stats;
+  return (
+    <div className="col">
+      {hs && as && <Card title="Estadísticas del partido" icon={<CircleDot size={16} />}><TeamsHeader f={f} />{STAT_ORDER.filter(([k]) => k in hs || k in as).map(([k, label, suf]) => <StatBar key={k} label={label} h={hs[k] ?? 0} a={as[k] ?? 0} suffix={suf} />)}</Card>}
+      {a ? <DetailedMatchStats f={f} a={a} rs={rs ?? null} /> : <Empty>Cargando estadísticas…</Empty>}
+    </div>
+  );
+}
+export function StatsTabOld({ m, a }: { m: MatchDetail; a: Analysis | null }) {
   const f = m.fixture;
   const hs = m.statistics.find((s) => s.teamId === f.home.id)?.stats, as = m.statistics.find((s) => s.teamId === f.away.id)?.stats;
   return (
@@ -418,7 +430,7 @@ export function LineupsTab({ m, a }: { m: MatchDetail; a: Analysis | null }) {
 
 // ============ JUGADORES ============
 type SortKey = 'rating' | 'minutes' | 'goals' | 'assists' | 'shots' | 'keyPasses' | 'tackles' | 'foulsCommitted' | 'foulsDrawn' | 'yellow';
-export function PlayersTab({ m, mk }: { m: MatchDetail; mk: Markets | null }) {
+export function PlayersTab({ m, mk, a, member = false }: { m: MatchDetail; mk: Markets | null; a?: Analysis | null; member?: boolean }) {
   const f = m.fixture; const [sort, setSort] = useState<SortKey>('rating'); const [team, setTeam] = useState<number | null>(null);
   const [sel, setSel] = useState<{ id: number; fmId?: number; name: string; photo: string | null; starter: boolean; match?: PlayerLine } | null>(null);
   const rows = useMemo(() => m.players.flatMap((t) => t.players.map((p) => ({ ...p, teamId: t.teamId }))).filter((p) => team == null || p.teamId === team).sort((a, b) => ((b[sort] ?? 0) as number) - ((a[sort] ?? 0) as number)), [m, sort, team]);
@@ -431,7 +443,7 @@ export function PlayersTab({ m, mk }: { m: MatchDetail; mk: Markets | null }) {
           <p className="pad small muted">El partido no ha empezado. Pulsa un titular para ver sus estadísticas de temporada y la probabilidad de marcar o ver tarjeta.</p>
           <div className="xi-grid">{xi.map((p) => <button key={p.id} className="bench-p" onClick={() => setSel({ id: p.id, fmId: p.fmId, name: p.name, photo: p.photo, starter: true })}><Avatar name={p.name} photo={p.photo} size={34} ring={p.teamId === f.home.id ? 'var(--lime)' : 'var(--cyan)'} /><span>{p.number}</span><b>{p.name}</b><em>{p.pos}</em></button>)}</div>
         </> : <Empty>Las estadísticas individuales aparecen con las alineaciones y durante el partido.</Empty>}
-        {sel && <PlayerModal {...sel} fixtureId={f.id} season={f.league.season} onClose={() => setSel(null)} />}
+        {sel && <BetDrawerFor sel={sel} m={m} a={a ?? null} mk={mk} member={member} onClose={() => setSel(null)} />}
       </Card>
     );
   }
@@ -455,9 +467,22 @@ export function PlayersTab({ m, mk }: { m: MatchDetail; mk: Markets | null }) {
           </tbody>
         </table>
       </div>
-      {sel && <PlayerModal {...sel} fixtureId={f.id} season={f.league.season} onClose={() => setSel(null)} />}
+      {sel && <BetDrawerFor sel={sel} m={m} a={a ?? null} mk={mk} member={member} onClose={() => setSel(null)} />}
     </Card>
   );
+}
+
+/** Abre la ficha de apuestas de un jugador desde la pestaña Jugadores. */
+function BetDrawerFor({ sel, m, a, mk, member, onClose }: { sel: { id: number; fmId?: number; name: string; photo: string | null; starter: boolean; match?: PlayerLine }; m: MatchDetail; a: Analysis | null; mk: Markets | null; member: boolean; onClose: () => void }) {
+  const f = m.fixture;
+  const lu = m.lineups.find((l) => [...l.startXI, ...l.substitutes].some((x) => x.id === sel.id));
+  const teamId = lu?.teamId ?? m.players.find((t) => t.players.some((p) => p.id === sel.id))?.teamId ?? f.home.id;
+  const home = String(teamId) === String(f.home.id);
+  const sqList = (home ? a?.squadStats?.home : a?.squadStats?.away) || [];
+  const sq = sqList.find((s) => s.id === sel.id || (sel.fmId && s.fmId === sel.fmId) || s.name === sel.name);
+  const num = lu ? [...lu.startXI, ...lu.substitutes].find((x) => x.id === sel.id)?.number : undefined;
+  const official = m.lineups.filter((l) => l.startXI.length >= 11).length >= 2;
+  return <PlayerBetDrawer player={{ id: sel.id, fmId: sel.fmId, name: sel.name, photo: sel.photo, number: num }} status={sel.starter ? 'titular' : 'suplente'} fixture={f} teamName={home ? f.home.name : f.away.name} sq={sq} match={sel.match} mk={mk} member={member} lineupConfirmed={official} teamGaAvg={(home ? a?.home.season?.gaAvg : a?.away.season?.gaAvg) ?? null} onClose={onClose} />;
 }
 
 export function PlayerModal({ id, name, photo, season, match, starter, fixtureId, fmId, onClose }: { id: number; name: string; photo: string | null; season: number; match?: PlayerLine; starter?: boolean; fixtureId?: number | string; fmId?: number; onClose: () => void }) {

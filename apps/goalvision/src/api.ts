@@ -36,7 +36,8 @@ export type Recent = {
 export type SeasonResult = { date: string; isHome: boolean; opp: string; oppLogo: string | null; gf: number; ga: number };
 export type TeamProfile = { team: Team; season: Season | null; recent: Recent[]; results?: SeasonResult[] };
 export type StandingRow = { rank: number; team: Team; points: number; played: number; win: number; draw: number; lose: number; gf: number; ga: number; diff: number; form: string | null; description: string | null };
-export type SquadPlayer = { id: number; fmId?: number; lpId?: number; name: string; photo: string | null; pos: string; apps: number; starts: number; minutes: number; goals: number; assists: number; shots: number; shotsOn: number; foulsCommitted: number; foulsDrawn: number; yellow: number; red: number; teamId: number; saves?: number };
+export type SquadPlayer = { id: number; fmId?: number; lpId?: number; name: string; photo: string | null; pos: string; apps: number; starts: number; minutes: number; goals: number; assists: number; shots: number; shotsOn: number; foulsCommitted: number; foulsDrawn: number; yellow: number; red: number; teamId: number; saves?: number;
+  /** últimos 5 partidos (más reciente primero) */ games?: { min: number; sh: number; sot: number; g: number; a: number; y: number; fc: number; fd: number; sv: number }[] };
 export type BookOdds = { source: string; odds: Record<string, number>; ah?: { line: number; home: number; away: number } | null };
 export type Analysis = {
   fixtureId: number | string; book?: BookOdds | null; squadStats?: { home: SquadPlayer[]; away: SquadPlayer[] }; sources?: { espn?: boolean; fotmob?: boolean; lapreferente?: boolean; footballData?: boolean }; home: TeamProfile; away: TeamProfile; h2h: Fixture[];

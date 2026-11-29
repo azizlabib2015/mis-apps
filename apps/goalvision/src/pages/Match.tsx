@@ -13,7 +13,9 @@ import { CardIcon, GoalIcon } from '../components/Icons';
 // @ts-expect-error módulo JS
 import { backfillReferees as lpBackfill } from '../data/lapreferente.js';
 import { MemberGate, useMember } from '../components/MemberGate';
-import { SummaryTab, FoulsTab, MarketsTab, StatsTab, EventsTab, LineupsTab, PlayersTab, MinutesTab, H2HTab, TableTab } from '../components/MatchTabs';
+import { SummaryTab, FoulsTab, MarketsTab, StatsTab, EventsTab, PlayersTab, MinutesTab, H2HTab, TableTab } from '../components/MatchTabs';
+import MatchHighlightsCard from '../components/match/MatchHighlightsCard';
+import TacticalLineupPitch from '../components/match/TacticalLineupPitch';
 
 const TABS = [
   ['resumen', 'Resumen', Sparkles], ['mercados', 'Mercados', Target], ['stats', 'Estadísticas', BarChart3], ['eventos', 'Eventos', Timer],
@@ -137,6 +139,8 @@ export default function Match() {
         ) : <div className="hero-model"><Skeleton h={60} /></div>}
       </motion.section>
 
+      <MatchHighlightsCard m={m} a={a} mk={mk} rs={rs} member={member} />
+
       <nav className="tabs">
         {TABS.filter(([k]) => member || !BET_TABS.includes(k)).map(([k, label, Icon]) => (
           <button key={k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
@@ -152,10 +156,10 @@ export default function Match() {
               {tab === 'resumen' && a && mk && <SummaryTab m={m} a={a} mk={mk} ins={ins} go={setTab} rs={rs} />}
               {tab === 'mercados' && a && mk && <MarketsTab m={m} mk={mk} book={a.book} a={a} rs={rs} />}
               {tab === 'arbitro' && <RefereeTab m={m} rs={rs} loading={rsLoading} progress={bf} onMore={fmLeague || lpComp ? () => runBackfill(60) : undefined} />}
-              {tab === 'stats' && <StatsTab m={m} a={a} />}
+              {tab === 'stats' && <StatsTab m={m} a={a} rs={rs} />}
               {tab === 'eventos' && <EventsTab m={m} />}
-              {tab === 'alineaciones' && <LineupsTab m={m} a={a} />}
-              {tab === 'jugadores' && <PlayersTab m={m} mk={member ? mk : null} />}
+              {tab === 'alineaciones' && <TacticalLineupPitch m={m} a={a} mk={member ? mk : null} member={member} />}
+              {tab === 'jugadores' && <PlayersTab m={m} mk={member ? mk : null} a={a} member={member} />}
               {tab === 'minutos' && a && <MinutesTab a={a} />}
               {tab === 'faltas' && a && mk && <FoulsTab m={m} a={a} mk={mk} />}
               {tab === 'h2h' && a && <H2HTab a={a} />}

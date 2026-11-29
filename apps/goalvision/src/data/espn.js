@@ -269,12 +269,14 @@ async function teamProfile(L, t, kickoffTs, fdTeam) {
     if (ro?.formation) formations.set(ro.formation, (formations.get(ro.formation) || 0) + 1);
     for (const p of ro?.roster || []) {
       const id = Number(p.athlete?.id); if (!id) continue;
-      const a = playerAgg.get(id) || { id, name: p.athlete?.displayName, pos: p.position?.displayName || p.position?.abbreviation, apps: 0, starts: 0, minutes: 0, goals: 0, assists: 0, shots: 0, shotsOn: 0, yellow: 0, red: 0, foulsCommitted: 0, foulsDrawn: 0, saves: 0 };
+      const a = playerAgg.get(id) || { id, name: p.athlete?.displayName, pos: p.position?.displayName || p.position?.abbreviation, apps: 0, starts: 0, minutes: 0, goals: 0, assists: 0, shots: 0, shotsOn: 0, yellow: 0, red: 0, foulsCommitted: 0, foulsDrawn: 0, saves: 0, games: [] };
       const off = ev.find((e) => e.type === 'subst' && e.assist?.id === id), on = ev.find((e) => e.type === 'subst' && e.player?.id === id);
       const mins = p.starter ? (off ? off.minute : 90) : on ? Math.max(0, (off ? off.minute : 90) - on.minute) : 0;
       if (mins > 0) { a.apps++; if (p.starter) a.starts++; a.minutes += mins; }
       a.goals += stat(p.stats, 'totalGoals', 'G'); a.assists += stat(p.stats, 'goalAssists', 'A'); a.shots += stat(p.stats, 'totalShots', 'SH', 'SHOT'); a.shotsOn += stat(p.stats, 'shotsOnTarget', 'ST', 'SOG');
       a.yellow += stat(p.stats, 'yellowCards', 'YC'); a.red += stat(p.stats, 'redCards', 'RC'); a.foulsCommitted += stat(p.stats, 'foulsCommitted', 'FC'); a.foulsDrawn += stat(p.stats, 'foulsSuffered', 'FA'); a.saves += stat(p.stats, 'saves', 'SV');
+      // partido a partido (para las rachas de los últimos 5 en la ficha del jugador)
+      if (mins > 0 && a.games.length < 5) a.games.push({ min: mins, sh: stat(p.stats, 'totalShots', 'SH', 'SHOT'), sot: stat(p.stats, 'shotsOnTarget', 'ST', 'SOG'), g: stat(p.stats, 'totalGoals', 'G'), a: stat(p.stats, 'goalAssists', 'A'), y: stat(p.stats, 'yellowCards', 'YC'), fc: stat(p.stats, 'foulsCommitted', 'FC'), fd: stat(p.stats, 'foulsSuffered', 'FA'), sv: stat(p.stats, 'saves', 'SV') });
       playerAgg.set(id, a);
     }
     recent.push({ fixture: f, isHome: isH(f), gf: gf(f), ga: ga(f), hasStats: !!bx.length,
@@ -338,7 +340,7 @@ export async function analysis(id) {
     const fx = await Promise.race([fmExtras(f).catch(() => null), new Promise((r) => setTimeout(() => r(null), 6000))]);
     const fmOf = (p, t) => (fx ? FMX.pickPlayer(t.id === f.home.id ? fx.home : fx.away, p.name, null) : null);
     const squad = (agg, t) => [...agg.values()].filter((p) => p.minutes >= 45).map((p) => { const m = fmOf(p, t); return { id: p.id, fmId: m?.id, name: p.name, photo: photos(m && FMX.img.player(m.id), headshot(p.id)), pos: p.pos, apps: p.apps, starts: p.starts, minutes: p.minutes,
-      goals: p.goals, assists: p.assists, shots: p.shots, shotsOn: p.shotsOn, foulsCommitted: p.foulsCommitted, foulsDrawn: p.foulsDrawn, yellow: p.yellow, red: p.red, saves: p.saves || 0, teamId: t.id }; });
+      goals: p.goals, assists: p.assists, shots: p.shots, shotsOn: p.shotsOn, foulsCommitted: p.foulsCommitted, foulsDrawn: p.foulsDrawn, yellow: p.yellow, red: p.red, saves: p.saves || 0, games: p.games || [], teamId: t.id }; });
     return {
       fixtureId: id, home: { team: hp.team, season: hp.season, recent: hp.recent, results: hp.results }, away: { team: ap.team, season: ap.season, recent: ap.recent, results: ap.results },
       h2h: h2h.slice(0, 10), prediction: null, standings, injuries: [], book, squadStats: { home: squad(hp.playerAgg, f.home), away: squad(ap.playerAgg, f.away) },
