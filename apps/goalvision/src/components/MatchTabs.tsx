@@ -198,6 +198,10 @@ export function MarketsTab({ m, mk, book, a, rs }: { m: MatchDetail; mk: Markets
         <Card title="Goles · Más/Menos"><Head />{mk.overs.map((o) => <div key={o.line}><Row id={`o${o.line}`} label={`Más de ${o.line}`} p={o.over} /><Row id={`u${o.line}`} label={`Menos de ${o.line}`} p={o.under} /></div>)}</Card>
         <div className="col">
           <Card title="Ambos equipos marcan"><Head /><Row id="bttsY" label="Sí" p={mk.btts} /><Row id="bttsN" label="No" p={1 - mk.btts} /></Card>
+          {mk.firstHalf && <Card title={<>1ª parte <small className="muted"> Dixon-Coles · {(mk.firstHalf.lh + mk.firstHalf.la).toFixed(2)} goles esperados</small></>}><Head />
+            <Row id="h1_1" group="Descanso" label={`Descanso: ${H}`} p={mk.firstHalf.p1} /><Row id="h1_X" group="Descanso" label="Descanso: empate" p={mk.firstHalf.pX} /><Row id="h1_2" group="Descanso" label={`Descanso: ${A}`} p={mk.firstHalf.p2} />
+            {mk.firstHalf.overs.map((o) => <Row key={o.line} id={`h1o${o.line}`} group="1ª parte" label={`Más de ${o.line} goles (1ª p.)`} p={o.over} />)}
+          </Card>}
           <Card title={`Goles de ${H}`}><Head />{mk.homeOver.map((o) => <Row key={o.line} id={`h${o.line}`} label={`Más de ${o.line}`} p={o.over} />)}</Card>
           <Card title={`Goles de ${A}`}><Head />{mk.awayOver.map((o) => <Row key={o.line} id={`a${o.line}`} label={`Más de ${o.line}`} p={o.over} />)}</Card>
           <Card title="Hándicap y especiales"><Head />

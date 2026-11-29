@@ -3,10 +3,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { LEAGUE_ORDER } from '../data/leagues.js';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useFilters, setFilters, getFilters, importFromUrl, isRegionalLeague, resolveDays } from '../lib/filterStore';
-import { ArrowLeft, Check, RefreshCw, Search, Send, Sparkles, Star, X } from 'lucide-react';
+import { ArrowLeft, Check, Clapperboard, Layers, RefreshCw, Search, Send, Sparkles, Star, X } from 'lucide-react';
 import { useMeta } from '../App';
-import { api, type Fixture } from '../api';
-import { buildMarkets } from '../lib/model';
+import { api, type Analysis, type Fixture } from '../api';
+import { buildMarkets, type Markets } from '../lib/model';
+import { comboJoint, matchScripts, type MatchScript } from '../lib/MatchScriptEngine';
+import { ScriptCard } from '../components/match/MatchScripts';
+import { fmtTime } from '../components/ui';
 import { refereeStats } from '../lib/extra';
 import { hasDetailedStats, legsFor, type Leg } from '../lib/combo';
 import ComboBuilder from '../components/ComboBuilder';
@@ -17,7 +20,8 @@ import { parseIntent, resolveEntities, type Intent } from '../lib/comboPrompt';
 import { MARKET_TYPES } from '../lib/combo';
 
 /** Combinadas: filtros de día, horas, ligas y equipo + asistente de texto que arma la combinada con los datos de la app. */
-type P = { p1: number; pX: number; p2: number; legs: Leg[]; lineups: boolean; at: number; ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean };
+type P = { p1: number; pX: number; p2: number; legs: Leg[]; lineups: boolean; at: number; ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean;
+  /** contexto del modelo para la probabilidad conjunta y los guiones */ ctx: { f: Fixture; a: Analysis; mk: Markets } | null };
 const probs = new Map<string, P | null>(); // caché de la sesión
 const failedOnce = new Set<string>(); const retried = new Set<string>();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -94,6 +98,7 @@ function PicksInner() {
   ), [inRange, leagueSel.join(','), onlyFav, pending, favs, teamQ, myTeams, favTeamNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   // Orden de interés: tus ligas favoritas, luego las principales, luego los más próximos
   const [analyzeAll, setAnalyzeAll] = useState(false);
+  const [mode, setMode] = useState<'combo' | 'guiones'>('combo');
   const ranked = useMemo(() => [...base].sort((a, b) =>
     Number(favs.hasLeague(b.league.id)) - Number(favs.hasLeague(a.league.id)) ||
     ((LEAGUE_ORDER as Map<number, number>).get(a.league.id) ?? 999) - ((LEAGUE_ORDER as Map<number, number>).get(b.league.id) ?? 999) ||
@@ -142,7 +147,7 @@ function PicksInner() {
             const regional = !hasDetailedStats(f, mk);
             probs.set(k, { p1: mk.p1, pX: mk.pX, p2: mk.p2, legs, lineups: lineups.length >= 2, at: Date.now(),
               ref: rs && rs.n >= 3 && rs.yellow != null && refInfo ? { name: refInfo.name, yellow: rs.yellow } : null,
-              regional, limited: !regional && (!mk.corners || !mk.cards || !mk.shots) });
+              regional, limited: !regional && (!mk.corners || !mk.cards || !mk.shots), ctx: { f: md?.fixture || f, a, mk } });
             failedOnce.delete(k); ok = true;
           } catch (e) { console.warn('analysis', f.id, attempt, e); }
         }
@@ -171,6 +176,8 @@ function PicksInner() {
     }, 60000);
     return () => clearInterval(t);
   }, [candidates]);
+  // probabilidad conjunta: cópula dentro de cada partido, independencia entre partidos
+  const jointOf = (ls: Leg[]) => comboJoint(ls, (fid) => probs.get(fid)?.ctx || null);
   const lineupOk = Object.fromEntries(candidates.map((f) => [String(f.id), !!probs.get(String(f.id))?.lineups]));
   const matchInfo = Object.fromEntries(candidates.map((f) => { const e = probs.get(String(f.id)); return [String(f.id), { ref: e?.ref ?? null, regional: !!e?.regional, limited: !!e?.limited }]; }));
   const done = candidates.length - todo.length;
@@ -324,14 +331,41 @@ function PicksInner() {
         <div id="fs-combo" />
       </FilterSheet>
 
+      <div className="pk-modes" role="tablist" aria-label="Modo">
+        <button role="tab" aria-selected={mode === 'combo'} className={mode === 'combo' ? 'on' : ''} onClick={() => setMode('combo')}><Layers size={15} />Combinada</button>
+        <button role="tab" aria-selected={mode === 'guiones'} className={mode === 'guiones' ? 'on' : ''} onClick={() => setMode('guiones')}><Clapperboard size={15} />Guiones tácticos</button>
+      </div>
+      {mode === 'guiones' && <ScriptsQuick fixtures={candidates} pending={candidates.length - done} />}
+
+      <div hidden={mode !== 'combo'}>
       <ComboBuilder sp={sp} set={set} setMany={setMany} fixtures={fixtures} err={err} candidates={base} leagues={leagues} collapsed={!showFilters} onResult={setResult} lockAdvanced={onlyRegional}
         scoped={candidates} legs={legs} done={done} noData={candidates.filter((f) => probs.has(String(f.id)) && !(probs.get(String(f.id))?.legs.length))}
-        lineupOk={lineupOk} matchInfo={matchInfo}
+        lineupOk={lineupOk} matchInfo={matchInfo} jointOf={jointOf}
         capped={capped ? { shown: MAX_AUTO, total: base.length, all: () => setAnalyzeAll(true) } : undefined}
         onRetry={() => { candidates.forEach((f) => { const k = String(f.id); if (!probs.get(k)?.legs.length) { probs.delete(k); retried.delete(k); } }); bump((x) => x + 1); }} />
+      </div>
       </>
       <p className="muted pk-note">Las probabilidades salen del modelo estadístico de la app. Son orientativas, no una garantía.</p>
     </div>
   );
 }
 
+/** Modo rápido: los guiones tácticos de los partidos analizados, listos para cargar en la combinada. */
+function ScriptsQuick({ fixtures, pending }: { fixtures: Fixture[]; pending: number }) {
+  const list = fixtures.map((f) => ({ f, e: probs.get(String(f.id)) })).filter((x) => x.e?.ctx && !x.f.status.live && !x.f.status.finished)
+    .sort((x, y) => Date.parse(x.f.date) - Date.parse(y.f.date)).slice(0, 12);
+  const rows = list.map(({ f, e }) => { let sc: MatchScript[] = []; try { sc = matchScripts(e!.ctx!.f, e!.ctx!.a, e!.ctx!.mk, e!.legs); } catch { /* sin guiones */ } return { f, sc }; }).filter((r) => r.sc.length);
+  return (
+    <section className="gs gs-quick">
+      <div className="gs-top"><h3><Clapperboard size={18} />Guiones tácticos</h3><small className="muted">Los escenarios más probables de cada partido de tu filtro. Toca «Cargar guion» para llevarlo al constructor.</small></div>
+      {pending > 0 && <p className="muted"><RefreshCw size={14} className="spin" /> Analizando {pending} {pending === 1 ? 'partido' : 'partidos'}…</p>}
+      {!rows.length && !pending && <p className="muted">No hay partidos sin empezar con datos en tu filtro.</p>}
+      {rows.map(({ f, sc }) => (
+        <div key={f.id} className="gs-match">
+          <Link to={`/match/${f.id}`} className="cb-ghead"><span className="cb-gtime">{fmtTime(f.date)}</span><span className="cb-gteams"><b>{f.home.name} - {f.away.name}</b><small>{f.league.name}</small></span></Link>
+          <div className="gs-list gs-row">{sc.map((s) => <ScriptCard key={s.id} s={s} date={f.date} compact />)}</div>
+        </div>
+      ))}
+    </section>
+  );
+}

@@ -1,6 +1,7 @@
-// Motor de probabilidades: Poisson bivariante con corrección Dixon-Coles para goles,
-// Poisson para córners y tarjetas, y ajuste en vivo por tiempo restante.
+// Motor de probabilidades (usa QuantEngine): Dixon-Coles con decaimiento temporal para goles,
+// binomial negativa para córners, tarjetas, faltas y tiros, y ajuste en vivo por tiempo restante.
 import type { Analysis, MatchDetail, Recent, Season, TeamProfile } from '../api';
+import { PRIOR_DISP, countOver, dcTau, dispersion, firstHalfGoalShare, fitDixonColes, goalMarkets, dcMatrix, positionPriors, recentWeights, type PlayerCtx, type TeamFactors } from './QuantEngine';
 
 const fact = (n: number) => { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; };
 export const pois = (k: number, l: number) => (Math.exp(-l) * l ** k) / fact(k);
@@ -23,17 +24,16 @@ export type Markets = {
   fouls: { expHome: number; expAway: number; total: number; lines: { line: number; over: number }[]; home: { line: number; over: number }[]; away: { line: number; over: number }[] } | null;
   shots: TeamLines | null; sot: TeamLines | null;
   live: boolean; minuteLeft: number; refCardsF?: number; refFoulsF?: number;
+  /** ρ de Dixon-Coles */ rho: number;
+  /** 1ª parte (sólo antes del partido) */ firstHalf: { lh: number; la: number; p1: number; pX: number; p2: number; btts: number; overs: { line: number; over: number }[] } | null;
+  /** índice de dispersión (varianza/media) de cada contador */ disp: { corners: number; cards: number; fouls: number; shots: number; sot: number };
+  /** liga sin estadísticas detalladas: sólo goles y resultado */ basic: boolean;
+  /** contexto para el modelo de jugadores */ players: PlayerCtx | null;
 };
 type Ln = { line: number; over: number }[];
 export type TeamLines = { expHome: number; expAway: number; total: number; lines: Ln; home: Ln; away: Ln };
 /** Ajustes externos: factor del árbitro sobre tarjetas y faltas (1 = neutro). */
-export type MarketOpts = { refCardsF?: number; refFoulsF?: number };
-
-function leagueGoalAvg(a: Analysis) {
-  const s = a.standings;
-  const gf = s.reduce((x, r) => x + r.gf, 0), pl = s.reduce((x, r) => x + r.played, 0);
-  return pl > 20 ? gf / pl : 1.35; // goles por equipo y partido
-}
+export type MarketOpts = { refCardsF?: number; refFoulsF?: number; basic?: boolean };
 
 function recentRates(t: TeamProfile) {
   const r = t.recent;
@@ -46,32 +46,14 @@ function recentRates(t: TeamProfile) {
   };
 }
 
-export function expectedGoals(a: Analysis) {
-  const L = leagueGoalAvg(a);
-  const muH = L * 1.12, muA = L * 0.88;
-  const hs = a.home.season, as = a.away.season;
-  const rh = recentRates(a.home), ra = recentRates(a.away);
-  const shrink = (v: number | undefined, n: number, prior: number) => (v == null || !n ? prior : (v * n + prior * 4) / (n + 4));
-  const hAtt = shrink(hs?.gfAvgHome, hs?.playedHome || 0, muH), hDef = shrink(hs?.gaAvgHome, hs?.playedHome || 0, muA);
-  const aAtt = shrink(as?.gfAvgAway, as?.playedAway || 0, muA), aDef = shrink(as?.gaAvgAway, as?.playedAway || 0, muH);
-  let lh = (hAtt * aDef) / muH, la = (aAtt * hDef) / muA;
-  const rlh = rh.gf != null && ra.ga != null ? (blend(rh.xg, rh.gf, 0.5)! + ra.ga) / 2 : null;
-  const rla = ra.gf != null && rh.ga != null ? (blend(ra.xg, ra.gf, 0.5)! + rh.ga) / 2 : null;
-  lh = blend(lh, rlh, 0.72)!; la = blend(la, rla, 0.72)!;
-  return { lh: Math.max(0.15, Math.min(4.5, lh)), la: Math.max(0.1, Math.min(4, la)) };
-}
-
-function dcTau(h: number, a: number, lh: number, la: number, rho: number) {
-  if (h === 0 && a === 0) return 1 - lh * la * rho;
-  if (h === 0 && a === 1) return 1 + lh * rho;
-  if (h === 1 && a === 0) return 1 + la * rho;
-  if (h === 1 && a === 1) return 1 - rho;
-  return 1;
-}
+/** Goles esperados de Dixon-Coles con decaimiento temporal (ver QuantEngine). */
+export function expectedGoals(a: Analysis) { const f = fitDixonColes(a); return { lh: f.lh, la: f.la, rho: f.rho }; }
 
 export function buildMarkets(a: Analysis, m?: MatchDetail, opts: MarketOpts = {}): Markets {
   const rcf = opts.refCardsF ?? 1, rff = opts.refFoulsF ?? 1;
-  let { lh, la } = expectedGoals(a);
+  const { lh, la, rho: rhoFit } = expectedGoals(a);
+  // Regionales: sólo el módulo de goles (Dixon-Coles); nada de córners, tarjetas, faltas, tiros ni jugadores
+  const basic = !!opts.basic || String(a.fixtureId).startsWith('lp_');
   const st = m?.fixture.status;
   const live = !!st?.live;
   const elapsed = live ? Math.min(90, st?.elapsed || 0) : 0;
@@ -80,7 +62,7 @@ export function buildMarkets(a: Analysis, m?: MatchDetail, opts: MarketOpts = {}
   const scale = minuteLeft / 92;
   const rlh = live ? lh * scale : lh, rla = live ? la * scale : la;
 
-  const N = 10, rho = live ? 0 : -0.06;
+  const N = 10, rho = live ? 0 : rhoFit;
   const mx: number[][] = Array.from({ length: N + 1 }, () => Array(N + 1).fill(0));
   let tot = 0;
   for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
@@ -110,22 +92,41 @@ export function buildMarkets(a: Analysis, m?: MatchDetail, opts: MarketOpts = {}
   ahA1 = 1 - ah1; // visitante +1 (europeo): no pierde por 2 o más
   const cum = (d: number[], line: number) => d.reduce((s, p, k) => (k > line ? s + p : s), 0);
   const overs = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map((line) => { const o = cum(goalsDist, line); return { line, over: o, under: 1 - o }; });
+  // 1ª parte: Dixon-Coles con λ × (parte de los goles que llegan antes del descanso)
+  let firstHalf: Markets['firstHalf'] = null;
+  if (!live) {
+    const sh = firstHalfGoalShare(a), l1 = lh * sh, l2 = la * sh;
+    const g = goalMarkets(dcMatrix(l1, l2, rho * 0.5, 8));
+    firstHalf = { lh: l1, la: l2, p1: g.p1, pX: g.pX, p2: g.p2, btts: g.btts, overs: g.overs.filter((o) => o.line <= 2.5).map((o) => ({ line: o.line, over: o.over })) };
+  }
+  // Dispersión (varianza/media) de cada contador con los partidos recientes ponderados en el tiempo
+  const wH = recentWeights(a.home.recent || []), wA = recentWeights(a.away.recent || []);
+  // una muestra por equipo: el total de sus partidos (lo suyo + lo del rival) o sólo lo suyo
+  const per = (f: (x: Recent) => number | null | undefined, g?: (x: Recent) => number | null | undefined) => [wH, wA].map((W) => W.map(({ m: x, w }) => { const u = f(x), v = g ? g(x) : 0; return { v: u != null && v != null ? u + v : NaN, w }; }));
+  const disp = {
+    corners: dispersion(per((x) => x.corners, (x) => x.cornersAgainst), PRIOR_DISP.corners),
+    cards: dispersion(per((x) => x.yellow, (x) => x.oppYellow), PRIOR_DISP.cards),
+    fouls: dispersion(per((x) => x.fouls), PRIOR_DISP.fouls),
+    shots: dispersion(per((x) => x.shots), PRIOR_DISP.shots),
+    sot: dispersion(per((x) => x.shotsOn), PRIOR_DISP.sot),
+  };
+  const nbOver = (line: number, mu: number, d: number) => countOver(line, mu, mu * d);
 
   // Córners
   const rh = recentRates(a.home), ra = recentRates(a.away);
   let corners: Markets['corners'] = null;
-  if (rh.corners != null && ra.corners != null) {
+  if (!basic && rh.corners != null && ra.corners != null) {
     const eh = blend(rh.corners, ra.cornersAg, 0.55)! * 1.04, ea = blend(ra.corners, rh.cornersAg, 0.55)! * 0.96;
     const curC = live && m ? (m.statistics.reduce((s, t) => s + (t.stats['Corner Kicks'] || 0), 0)) : 0;
     const total = curC + (eh + ea) * (live ? scale : 1);
     const lam = (eh + ea) * (live ? scale : 1);
-    corners = { expHome: eh, expAway: ea, total, lines: [6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5].map((line) => ({ line, over: line < curC ? 1 : over(line - curC, lam) })) };
+    corners = { expHome: eh, expAway: ea, total, lines: [6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5].map((line) => ({ line, over: line < curC ? 1 : nbOver(line - curC, lam, disp.corners) })) };
   }
   // Tarjetas (amarillas)
   let cards: Markets['cards'] = null;
   const sy = (s: Season | null) => (s && s.played ? s.yellowAvg : null);
   const yh = blend(sy(a.home.season), rh.yellow, 0.6), ya = blend(sy(a.away.season), ra.yellow, 0.6);
-  if (yh != null && ya != null) {
+  if (!basic && yh != null && ya != null) {
     // las tarjetas suben en partidos igualados (derbi factor ligero)
     const tight = 1 + Math.max(0, 0.12 - Math.abs(p1 - p2) * 0.2);
     const eh = yh * tight * rcf, ea = ya * 1.05 * tight * rcf;
@@ -133,40 +134,61 @@ export function buildMarkets(a: Analysis, m?: MatchDetail, opts: MarketOpts = {}
     // ~62% de las amarillas llegan en la 2ª parte → peso temporal no lineal
     const remFrac = live ? Math.min(1, (minuteLeft / 92) ** 0.8) : 1;
     const lam = (eh + ea) * remFrac;
-    cards = { expHome: eh, expAway: ea, total: curY + lam, lines: [1.5, 2.5, 3.5, 4.5, 5.5, 6.5].map((line) => ({ line, over: line < curY ? 1 : over(line - curY, lam) })) };
+    cards = { expHome: eh, expAway: ea, total: curY + lam, lines: [1.5, 2.5, 3.5, 4.5, 5.5, 6.5].map((line) => ({ line, over: line < curY ? 1 : nbOver(line - curY, lam, disp.cards) })) };
   }
   // Faltas: lo que comete cada equipo mezclado con lo que suele provocar el rival
   let fouls: Markets['fouls'] = null;
   const fdH = a.home.season?.fd, fdA = a.away.season?.fd;
   const hCommit = blend(fdH?.fouls ?? null, rh.fouls, 0.5), aCommit = blend(fdA?.fouls ?? null, ra.fouls, 0.5);
   const hDrawn = blend(fdH?.foulsAgainst ?? null, rh.foulsDrawn, 0.5), aDrawn = blend(fdA?.foulsAgainst ?? null, ra.foulsDrawn, 0.5);
-  if (hCommit != null && aCommit != null) {
+  if (!basic && hCommit != null && aCommit != null) {
     const eh = blend(hCommit, aDrawn, 0.6)! * rff, ea = blend(aCommit, hDrawn, 0.6)! * rff;
     const curH = live && m ? m.statistics.find((t) => t.teamId === m.fixture.home.id)?.stats.Fouls || 0 : 0;
     const curA = live && m ? m.statistics.find((t) => t.teamId === m.fixture.away.id)?.stats.Fouls || 0 : 0;
     const k = live ? scale : 1;
-    const ln = (base: number, cur: number, lines: number[]) => lines.map((line) => ({ line, over: line < cur ? 1 : over(line - cur, base * k) }));
+    const ln = (base: number, cur: number, lines: number[]) => lines.map((line) => ({ line, over: line < cur ? 1 : nbOver(line - cur, base * k, disp.fouls) }));
     fouls = { expHome: eh, expAway: ea, total: curH + curA + (eh + ea) * k, lines: ln(eh + ea, curH + curA, [19.5, 21.5, 23.5, 25.5, 27.5]), home: ln(eh, curH, [9.5, 10.5, 11.5, 12.5, 13.5]), away: ln(ea, curA, [9.5, 10.5, 11.5, 12.5, 13.5]) };
   }
   // Remates y tiros a puerta: lo que tira cada equipo mezclado con lo que concede el rival,
   // corregido por los goles esperados del partido. Sólo antes del partido (en vivo no se recalcula).
-  const teamLines = (hFor: number | null, hAg: number | null, aFor: number | null, aAg: number | null, totL: number[], teamL: number[]): TeamLines | null => {
-    if (live || hFor == null || aFor == null) return null;
+  const teamLines = (hFor: number | null, hAg: number | null, aFor: number | null, aAg: number | null, totL: number[], teamL: number[], d: number): TeamLines | null => {
+    if (basic || live || hFor == null || aFor == null) return null;
     const gH = rh.gf != null && rh.gf > 0.2 ? Math.max(0.8, Math.min(1.25, lh / rh.gf)) : 1;
     const gA = ra.gf != null && ra.gf > 0.2 ? Math.max(0.8, Math.min(1.25, la / ra.gf)) : 1;
     const eh = blend(hFor, aAg, 0.6)! * (0.7 + 0.3 * gH), ea = blend(aFor, hAg, 0.6)! * (0.7 + 0.3 * gA);
-    // los tiros tienen más varianza que una Poisson: ensanchamos con una binomial negativa (r grande ≈ Poisson)
-    const nb = (line: number, mu: number) => { const r = 9, q = r / (r + mu); let c = 0, pk = q ** r; for (let k = 0; k <= Math.floor(line); k++) { c += pk; pk *= ((k + r) / (k + 1)) * (1 - q); } return Math.max(0, 1 - c); };
+    // los tiros tienen más varianza que una Poisson: binomial negativa con la dispersión observada
+    const nb = (line: number, mu: number) => nbOver(line, mu, d);
     return { expHome: eh, expAway: ea, total: eh + ea, lines: totL.map((line) => ({ line, over: nb(line, eh + ea) })), home: teamL.map((line) => ({ line, over: nb(line, eh) })), away: teamL.map((line) => ({ line, over: nb(line, ea) })) };
   };
-  const shots = teamLines(rh.shots, rh.shotsAg, ra.shots, ra.shotsAg, [19.5, 21.5, 23.5, 25.5, 27.5, 29.5], [7.5, 9.5, 11.5, 13.5, 15.5]);
-  const sot = teamLines(rh.sot, rh.sotAg, ra.sot, ra.sotAg, [5.5, 6.5, 7.5, 8.5, 9.5, 10.5], [2.5, 3.5, 4.5, 5.5, 6.5]);
+  const shots = teamLines(rh.shots, rh.shotsAg, ra.shots, ra.shotsAg, [19.5, 21.5, 23.5, 25.5, 27.5, 29.5], [7.5, 9.5, 11.5, 13.5, 15.5], disp.shots);
+  const sot = teamLines(rh.sot, rh.sotAg, ra.sot, ra.sotAg, [5.5, 6.5, 7.5, 8.5, 9.5, 10.5], [2.5, 3.5, 4.5, 5.5, 6.5], disp.sot);
+  // Factores rival × localía para el modelo de jugadores
+  let players: PlayerCtx | null = null;
+  if (!basic && a.squadStats) {
+    const r = (x: number | null | undefined, ref: number | null | undefined, lo = 0.75, hi = 1.3) => (x != null && ref ? Math.max(lo, Math.min(hi, x / ref)) : 1);
+    const mean2 = (x: number | null, y: number | null) => (x != null && y != null ? (x + y) / 2 : x ?? y);
+    const shM = mean2(rh.shots, ra.shots), sotM = mean2(rh.sot, ra.sot), fM = mean2(rh.fouls, ra.fouls);
+    const gH = a.home.season?.gfAvg, gA = a.away.season?.gfAvg;
+    const team = (home: boolean): TeamFactors => {
+      const me = home ? rh : ra, op = home ? ra : rh;
+      const loc = home ? 1.04 : 0.96;
+      return {
+        shots: r(op.shotsAg, shM) * loc, sot: r(op.sotAg, sotM) * loc,
+        goals: r(home ? lh : la, home ? gH : gA, 0.6, 1.6), assists: r(home ? lh : la, home ? gH : gA, 0.6, 1.6),
+        fc: r(op.foulsDrawn, fM) * (home ? 0.97 : 1.03) * rff, fd: r(op.fouls, fM) * (home ? 1.03 : 0.97) * rff,
+        cards: rcf * (home ? 0.95 : 1.05),
+        saves: r(op.sot, me.sotAg ?? sotM),
+      };
+    };
+    players = { home: team(true), away: team(false), prior: positionPriors([...a.squadStats.home, ...a.squadStats.away]) };
+  }
   scores.sort((x, y) => y.p - x.p);
   return {
     lambdaHome: lh, lambdaAway: la, matrix: fin, p1, pX, p2, dc1X: p1 + pX, dc12: p1 + p2, dcX2: pX + p2,
     overs, btts, homeOver: [0.5, 1.5, 2.5].map((line) => ({ line, over: cum(hd, line) })), awayOver: [0.5, 1.5, 2.5].map((line) => ({ line, over: cum(ad, line) })),
     topScores: scores.slice(0, 9), cleanHome: csH, cleanAway: csA, ahHomeMinus1: ah1, ahAwayPlus1: ahA1, winToNilHome: wtnH, winToNilAway: wtnA,
     corners, cards, fouls, shots, sot, live, minuteLeft, refCardsF: rcf, refFoulsF: rff,
+    rho, firstHalf, disp, basic, players,
   };
 }
 

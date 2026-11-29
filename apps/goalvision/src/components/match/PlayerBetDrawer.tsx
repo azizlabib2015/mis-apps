@@ -6,11 +6,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Pin, X } from 'lucide-react';
 import { api, type Fixture, type PlayerLine, type PlayerSeason, type SquadPlayer } from '../../api';
 import type { Markets } from '../../lib/model';
+import { playerModel } from '../../lib/QuantEngine';
+import { dayFilter } from './MatchScripts';
 import { getFilters, setFilters } from '../../lib/filterStore';
 import { Avatar } from '../ui';
 import { MemberGate } from '../MemberGate';
 
-const pAtLeast = (k: number, lam: number) => { let c = 0, pk = Math.exp(-lam); for (let i = 0; i < k; i++) { c += pk; pk *= lam / (i + 1); } return Math.max(0, 1 - c); };
 const per90 = (x: number, min: number) => (min ? (x / min) * 90 : 0);
 const f1 = (x: number) => x.toFixed(1).replace('.', ',');
 
@@ -34,33 +35,37 @@ export default function PlayerBetDrawer({ player, status, fixture, teamName, sq,
   }, [sq, season]);
   const gk = /goal|porter|^g$|gk/i.test(c?.pos || player.pos || '');
   const games = sq?.games || [];
-  const expMin = status === 'suplente' ? 25 : lineupConfirmed ? Math.min(85, Math.max(70, (c?.minutes || 0) / Math.max(1, c?.starts || c?.apps || 1))) : Math.min(88, (c?.minutes || 0) / Math.max(1, c?.apps || 1));
-  const rate = (x: number) => (c?.minutes ? (x / c.minutes) * expMin : 0);
+  // Modelo bayesiano del QuantEngine: tasa encogida hacia su posición × minutos esperados × rival × localía
+  const isHome = teamName === fixture.home.name;
+  const pm = useMemo(() => (c ? playerModel({ pos: c.pos, minutes: c.minutes, apps: c.apps, starts: c.starts, goals: c.goals, assists: c.assists, shots: c.shots, shotsOn: c.shotsOn, foulsCommitted: c.fc, foulsDrawn: c.fd, yellow: c.yellow, saves: c.saves },
+    status === 'suplente' ? 'suplente' : lineupConfirmed && status === 'titular' ? 'titular' : 'probable', mk?.players ? (isHome ? mk.players.home : mk.players.away) : null, mk?.players?.prior || null) : null), [c, status, lineupConfirmed, mk, isHome]);
+  const expMin = pm?.expMin ?? 0;
   const refF = mk?.refCardsF ?? 1;
-  const cardP = c ? 1 - Math.exp(-rate(c.yellow) * refF) : 0;
+  const cardP = pm?.probs.k ?? 0;
 
   // Líneas: mismas claves que el generador de combinadas para poder fijarlas
   const fid = String(fixture.id), pid = `${fid}:pl${sq?.id ?? player.id}`;
   const lines = useMemo(() => {
-    if (!c?.minutes) return [];
+    if (!c?.minutes || !pm) return [];
     const L: { k: string; label: string; p: number }[] = [];
-    if (c.shotsOn) { L.push({ k: 't', label: '1+ tiro a puerta', p: pAtLeast(1, rate(c.shotsOn)) }); L.push({ k: 't2', label: '2+ tiros a puerta', p: pAtLeast(2, rate(c.shotsOn)) }); }
-    if (c.shots) { L.push({ k: 's', label: '1+ remate', p: pAtLeast(1, rate(c.shots)) }); L.push({ k: 's2', label: '2+ remates', p: pAtLeast(2, rate(c.shots)) }); L.push({ k: 's3', label: '3+ remates', p: pAtLeast(3, rate(c.shots)) }); }
-    if (c.fc) { L.push({ k: 'fc', label: '1+ falta cometida', p: pAtLeast(1, rate(c.fc)) }); L.push({ k: 'fc2', label: '2+ faltas cometidas', p: pAtLeast(2, rate(c.fc)) }); }
-    if (c.fd) { L.push({ k: 'fd', label: '1+ falta recibida', p: pAtLeast(1, rate(c.fd)) }); L.push({ k: 'fd2', label: '2+ faltas recibidas', p: pAtLeast(2, rate(c.fd)) }); }
-    if (c.yellow >= 2) L.push({ k: 'k', label: 've tarjeta', p: cardP });
-    if (c.goals >= 2) L.push({ k: 'g', label: 'marca', p: 1 - Math.exp(-rate(c.goals)) });
-    if (gk && c.saves >= 6) { L.push({ k: 'sv2', label: '2+ paradas', p: pAtLeast(2, rate(c.saves)) }); L.push({ k: 'sv3', label: '3+ paradas', p: pAtLeast(3, rate(c.saves)) }); }
+    const P = (k: string, label: string) => { if (pm.probs[k] != null) L.push({ k, label, p: pm.probs[k] }); };
+    if (c.shotsOn) { P('t', '1+ tiro a puerta'); P('t2', '2+ tiros a puerta'); }
+    if (c.shots) { P('s', '1+ remate'); P('s2', '2+ remates'); P('s3', '3+ remates'); }
+    if (c.fc) { P('fc', '1+ falta cometida'); P('fc2', '2+ faltas cometidas'); }
+    if (c.fd) { P('fd', '1+ falta recibida'); P('fd2', '2+ faltas recibidas'); }
+    if (c.yellow >= 2) P('k', 've tarjeta');
+    if (c.goals >= 2) P('g', 'marca');
+    if (gk && c.saves >= 6) { P('sv2', '2+ paradas'); P('sv3', '3+ paradas'); }
     // las más interesantes: entre 50% y 85%, cuanto más cerca del 68% mejor
     return L.filter((l) => l.p >= 0.45 && l.p <= 0.88).sort((a, b) => Math.abs(a.p - 0.68) - Math.abs(b.p - 0.68)).slice(0, 3);
-  }, [c, expMin, cardP, gk]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c, pm, gk]);
 
   const pin = (k: string) => {
     const cur = getFilters();
     const fix = [...new Set([...(cur.get('fix') || '').split('|').filter(Boolean), `${pid}:${k}`])];
     const pt = [...new Set([...(cur.get('pt') || '').split(',').filter(Boolean), fid])];
     const mk0 = cur.get('mk');
-    setFilters({ fix: fix.join('|'), pt: pt.join(','), mk: mk0 && !mk0.includes('jugador') ? `${mk0},jugador` : mk0, pm: 'all' }, { flash: true });
+    setFilters({ fix: fix.join('|'), pt: pt.join(','), mk: mk0 && !mk0.includes('jugador') ? `${mk0},jugador` : mk0, pm: 'all', date: dayFilter(fixture.date) }, { flash: true });
     onClose(); nav('/combinadas');
   };
   // ¿Entrará en el generador? (titular confirmado o titular habitual)
@@ -84,6 +89,7 @@ export default function PlayerBetDrawer({ player, status, fixture, teamName, sq,
               <em className={`st ${status}`}>{status === 'titular' ? 'Titular' : status === 'suplente' ? 'Suplente' : 'XI probable'}</em>
               {c && <em>{c.minutes}' en {c.apps} partidos</em>}
               {c?.starts != null && c.apps > 0 && <em>{Math.round((c.starts / c.apps) * 100)}% titular</em>}
+              {member && expMin > 0 && <em title="Si suele salir antes del 70', se usa su media real">~{Math.round(expMin)}' hoy</em>}
             </span>
           </div>
           <button className="fsheet-x" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { Check, Clock, Copy, Flag, Info, Lock, Minus, Pin, Plus, RefreshCw, Search, Shuffle, X } from 'lucide-react';
 import type { Fixture } from '../api';
 import { getPref, setPref } from '../lib/auth';
+import { quarterKelly } from '../lib/QuantEngine';
 import { LEVELS, MARKET_TYPES, buildCombo, buildForOdds, comboOdd, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
 import { Empty, Skeleton, fmtTime } from './ui';
 
@@ -18,10 +19,11 @@ type Props = {
   leagues: { id: number; name: string; country: string; n: number }[];
   noData?: Fixture[]; onRetry?: () => void; lockAdvanced?: boolean; lineupOk?: Record<string, boolean>;
   matchInfo?: Record<string, { ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean }>; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
+  /** probabilidad conjunta (correlación dentro de cada partido); si no, producto */ jointOf?: (legs: Leg[]) => number;
 };
 
 /** Generador de combinadas: tipos de mercado, número de selecciones, nivel de riesgo y partido o franja. */
-export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped, lineupOk = {}, matchInfo = {}, lockAdvanced = false }: Props) {
+export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidates, scoped, legs: allLegs, done, leagues, collapsed = false, onResult, noData = [], onRetry, capped, lineupOk = {}, matchInfo = {}, lockAdvanced = false, jointOf }: Props) {
   // las opciones de la combinada se pintan dentro del cajón de filtros
   const [sheetEl, setSheetEl] = useState<HTMLElement | null>(null);
   useEffect(() => { setSheetEl(collapsed ? null : document.getElementById('fs-combo')); }, [collapsed]);
@@ -71,7 +73,8 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
     if (target) return buildForOdds(legs, { types, perMatch, exclude, seed, players, forced, target, n: sp.has('n') ? n : undefined, level: sp.has('nivel') ? level : undefined });
     return buildCombo(legs, { types, n: Math.max(n, forced.length), level, perMatch, exclude, seed, players, forced });
   }, [legs, types.join(','), n, level, perMatch, exclude, seed, players.join('|'), target, sp.has('n'), sp.has('nivel'), pinned.join(','), keepIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const total = comboProb(combo);
+  const prob = (ls: Leg[]) => { if (!jointOf) return comboProb(ls); try { return jointOf(ls); } catch { return comboProb(ls); } };
+  const total = useMemo(() => prob(combo), [combo]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onResult?.({ count: combo.length, odd: total > 0 ? 1 / total : 0, p: total, pending: scoped.length - done > 0 }); }, [combo.length, total, scoped.length, done]); // eslint-disable-line react-hooks/exhaustive-deps
   // Simulador: importe + cuota real de tu casa en cada selección (si no la pones, se usa la justa)
   const [stake, setStakeS] = useState<string>(() => sp.get('imp') || String(getPref<number>('stake') ?? 10));
@@ -84,6 +87,11 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
   const totalOdd = combo.reduce((acc, l) => acc * legOdd(l), 1);
   const st = Math.max(0, Number(stake.replace(',', '.')) || 0);
   const payout = st * totalOdd, ev = total * payout - st;
+  // Quarter-Kelly: 0,25 × EV / (cuota − 1), en % de la banca
+  const kelly = quarterKelly(total, totalOdd);
+  const [bank, setBankS] = useState<string>(() => String(getPref<number>('bank') ?? ''));
+  const bk = Number(bank.replace(',', '.')) || 0;
+  const setBank = (v: string) => { setBankS(v); const n = Number(v.replace(',', '.')); if (Number.isFinite(n) && n > 0) setPref('bank', n); };
   const setStake = (v: string) => { setStakeS(v); const n = Number(v.replace(',', '.')); if (Number.isFinite(n) && n > 0) setPref('stake', n); };
   const eur = (x: number) => x.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
   // Por qué salen menos de las pedidas
@@ -191,7 +199,7 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
                 const f = byId.get(fid); const ls = combo.filter((l) => l.fixtureId === fid);
                 return (
                   <div key={fid} className="cb-group">
-                    {f && <Link to={`/match/${f.id}`} className="cb-ghead"><span className="cb-gtime">{fmtTime(f.date)}</span><span className="cb-gteams"><b>{f.home.name} - {f.away.name}</b><small>{f.league.name}</small></span><span className="cb-gp">{ls.length} · {pc(comboProb(ls))}</span></Link>}
+                    {f && <Link to={`/match/${f.id}`} className="cb-ghead"><span className="cb-gtime">{fmtTime(f.date)}</span><span className="cb-gteams"><b>{f.home.name} - {f.away.name}</b><small>{f.league.name}</small></span><span className="cb-gp">{ls.length} · {pc(prob(ls))}</span></Link>}
                     <div className="cb-badges">
                       {matchInfo[fid]?.regional ? <span className="bdg info"><Info size={12} />Cobertura regional: solo resultado, goles y ambos marcan</span>
                         : lineupOk[fid] ? <span className="bdg ok"><Check size={12} />XI confirmado</span> : <span className="bdg warn"><Clock size={12} />XI pendiente de confirmar</span>}
@@ -271,10 +279,13 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
               </label>
               <div><small>Cuota total</small><b>{totalOdd.toFixed(2)}</b><em>{usesMine ? 'con tus cuotas' : usesBook ? 'Bet365 + justas' : 'cuotas justas'}</em></div>
               <div><small>Cobrarías</small><b className="lime">{eur(payout)}</b><em>beneficio {eur(payout - st)}</em></div>
+              {(usesMine || usesBook) && <div><small>Stake Kelly ¼</small><b className={kelly > 0 ? 'lime' : 'bad'}>{kelly > 0 ? `${(kelly * 100).toFixed(1).replace('.', ',')}%` : 'No apostar'}</b>
+                <em>{kelly > 0 ? <>de tu banca{bk > 0 ? <> = <b>{eur(bk * kelly)}</b></> : ''}</> : 'sin ventaja con esta cuota'}</em>
+                <label className="cb-bank">Banca<span><input inputMode="decimal" value={bank} placeholder="—" onChange={(e) => setBank(e.target.value)} aria-label="Tu banca" />€</span></label></div>}
               {(usesMine || usesBook) && <div><small>Ventaja (EV)</small><b className={ev >= 0 ? 'ok' : 'bad'}>{ev >= 0 ? '+' : ''}{st > 0 ? ((ev / st) * 100).toFixed(1) : '0'}%</b><em>{ev >= 0 ? `a la larga +${eur(ev)}` : `a la larga ${eur(ev)}`}</em></div>}
             </div>
           )}
-          {sameMatch && <p className="muted cb-note">Hay varias selecciones del mismo partido: no son independientes, así que la probabilidad real puede ser algo distinta.</p>}
+          {sameMatch && <p className="muted cb-note">{jointOf ? 'Las selecciones del mismo partido se calculan juntas: simulo el partido 12.000 veces con goles, remates, córners, tarjetas y faltas correlacionados.' : 'Hay varias selecciones del mismo partido: no son independientes, así que la probabilidad real puede ser algo distinta.'}</p>}
           <div className="cb-actions">
             <button className="chip" onClick={() => { setKeepIds([]); setSeed((s) => s + 1); }}><Shuffle size={15} />Otra combinación</button>
             {exclude.size > 0 && <button className="chip" onClick={() => setExclude(new Set())}>Recuperar quitadas ({exclude.size})</button>}

@@ -1297,3 +1297,46 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .dms-ref-grid em { font-style: normal; color: #8d9bc4; font-size: 11px; }
 .dms-note { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 560px) { .tpitch { aspect-ratio: 68 / 118; } }
+
+/* ===== Guiones tácticos del partido ===== */
+.gs { display: grid; gap: 12px; margin-bottom: 16px; }
+.gs-top h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 22px; color: #ffd100; }
+.gs-top small { display: block; margin-top: 2px; }
+.gs-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.gs-row { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(270px, 86%); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; }
+.gs-row::-webkit-scrollbar { display: none; }
+.gs-row > * { scroll-snap-align: start; }
+@media (min-width: 900px) { .gs-row { grid-auto-columns: minmax(270px, 1fr); } }
+.gs-card { display: grid; gap: 10px; align-content: start; padding: 14px; border-radius: 16px; background: #162447; border: 1px solid #23355e; border-top: 3px solid #ffd100; }
+.gs-card.gs-abierto { border-top-color: #ff9f43; } .gs-card.gs-batalla { border-top-color: #ff5a5f; }
+.gs-h { display: flex; gap: 10px; align-items: flex-start; }
+.gs-h h4 { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 20px; line-height: 1.1; }
+.gs-h p { margin: 3px 0 0; color: #9fb0d6; font-size: 12.5px; line-height: 1.45; }
+.gs-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(255,209,0,.14); color: #ffd100; }
+.gs-abierto .gs-ic { background: rgba(255,159,67,.15); color: #ffb877; } .gs-batalla .gs-ic { background: rgba(255,90,95,.14); color: #ff8a8e; }
+.gs-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; padding: 10px; border-radius: 12px; background: #0b132b; border: 1px solid #23355e; }
+.gs-nums span { display: grid; gap: 1px; }
+.gs-nums small { color: #8d9bc4; font-size: 11.5px; }
+.gs-nums b { font-family: 'Barlow Condensed', sans-serif; font-size: 26px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.gs-nums b.muted { color: #8d9bc4; font-size: 20px; }
+.gs-nums em { font-style: normal; color: #8d9bc4; font-size: 11px; }
+.gs-odd b { color: #ffd100; }
+.gs-legs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gs-legs li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(11,19,43,.55); font-size: 13.5px; line-height: 1.35; }
+.gs-legs em { flex: none; font-style: normal; font-weight: 800; color: #10b981; font-variant-numeric: tabular-nums; }
+.gs-xi { display: flex; align-items: center; gap: 6px; margin: 0; color: #ffb877; font-size: 12px; }
+.gs-sim { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; align-items: end; }
+.gs-sim label { display: grid; gap: 3px; color: #8d9bc4; font-size: 11.5px; }
+.gs-sim input { width: 100%; min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid #23355e; background: #0b132b; color: #f3f5ff; font: inherit; font-size: 15px; }
+.gs-sim span { display: grid; gap: 1px; } .gs-sim small { color: #8d9bc4; font-size: 11px; }
+.gs-sim b { font-family: 'Barlow Condensed', sans-serif; font-size: 20px; } .gs-sim b.ok { color: #10b981; } .gs-sim b.bad { color: #ff5a5f; }
+.gs-load { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 0; border-radius: 12px; background: #ffd100; color: #0b132b; font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; }
+.gs-load:focus-visible { outline: 2px solid #f3f5ff; outline-offset: 2px; }
+.gs-match { display: grid; gap: 8px; }
+.pk-modes { display: inline-flex; gap: 4px; padding: 4px; margin: 4px 0 12px; border-radius: 12px; background: #162447; border: 1px solid #23355e; }
+.pk-modes button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: #c9d2e8; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.pk-modes button.on { background: #ffd100; color: #0b132b; }
+.cb-bank { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--muted); font-size: 11.5px; }
+.cb-bank span { display: inline-flex; align-items: center; gap: 3px; }
+.cb-bank input { width: 70px; min-height: 30px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+@media (max-width: 420px) { .gs-sim { grid-template-columns: 1fr 1fr; } .gs-sim label { grid-column: 1 / -1; } }
