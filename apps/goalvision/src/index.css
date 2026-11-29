@@ -1296,3 +1296,4 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .dms-ref-grid b { font-family: 'Barlow Condensed', sans-serif; font-size: 22px; font-variant-numeric: tabular-nums; }
 .dms-ref-grid em { font-style: normal; color: #8d9bc4; font-size: 11px; }
 .dms-note { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 560px) { .tpitch { aspect-ratio: 68 / 118; } }

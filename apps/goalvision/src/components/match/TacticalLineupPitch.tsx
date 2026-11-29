@@ -21,9 +21,11 @@ function probableXI(sq: SquadPlayer[]): LineupPlayer[] {
   return [...(gk ? [gk] : []), ...rest.sort((a, b) => order(a) - order(b))].map((p, i) => ({ id: p.id, fmId: p.fmId, name: p.name, number: i + 1, pos: p.pos, grid: null, photo: p.photo }));
 }
 /** Sin posiciones: portero + 4-4-2 en el orden de la ficha. */
-function autoGrid(xi: LineupPlayer[]) {
+function autoGrid(xi: LineupPlayer[], formation?: string) {
   if (xi.some((p) => p.grid)) return xi;
-  const plan = [1, 4, 4, Math.max(0, xi.length - 9)]; let k = 0;
+  // Filas según el dibujo (p. ej. 4-2-3-1); si no cuadra con 10 de campo, 4-4-2
+  const fp = (formation || '').split('-').map(Number).filter((n) => n > 0);
+  const plan = fp.length >= 2 && fp.reduce((x, y) => x + y, 0) === xi.length - 1 ? [1, ...fp] : [1, 4, 4, Math.max(0, xi.length - 9)]; let k = 0;
   return xi.map((p) => { let row = 0, acc = 0; while (row < plan.length - 1 && k >= acc + plan[row]) { acc += plan[row]; row++; } const g = `${row + 1}:${k - acc + 1}`; k++; return { ...p, grid: g }; });
 }
 
@@ -33,11 +35,11 @@ export default function TacticalLineupPitch({ m, a, mk, member }: { m: MatchDeta
   const official = m.lineups.filter((l) => l.startXI.length >= 11).length >= 2;
   const sqOf = (teamId: number) => (String(teamId) === String(f.home.id) ? a?.squadStats?.home : a?.squadStats?.away) || [];
   const sides: Side[] | null = useMemo(() => {
-    if (official) return [f.home.id, f.away.id].map((id) => { const l = m.lineups.find((x) => String(x.teamId) === String(id))!; return { teamId: id, formation: l.formation, xi: autoGrid(l.startXI), bench: l.substitutes, coach: l.coach }; });
+    if (official) return [f.home.id, f.away.id].map((id) => { const l = m.lineups.find((x) => String(x.teamId) === String(id))!; return { teamId: id, formation: l.formation, xi: autoGrid(l.startXI, l.formation), bench: l.substitutes, coach: l.coach }; });
     const hs = sqOf(f.home.id), as = sqOf(f.away.id);
     if (hs.length < 11 || as.length < 11) return null;
     const form = (t: Analysis['home']) => t.season?.formations?.[0]?.formation || '4-4-2';
-    return [{ teamId: f.home.id, formation: form(a!.home), xi: autoGrid(probableXI(hs)), bench: [], coach: null }, { teamId: f.away.id, formation: form(a!.away), xi: autoGrid(probableXI(as)), bench: [], coach: null }];
+    return [{ teamId: f.home.id, formation: form(a!.home), xi: autoGrid(probableXI(hs), form(a!.home)), bench: [], coach: null }, { teamId: f.away.id, formation: form(a!.away), xi: autoGrid(probableXI(as), form(a!.away)), bench: [], coach: null }];
   }, [m, a, official]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stats = new Map<number, PlayerLine>(); m.players.forEach((t) => t.players.forEach((p) => stats.set(p.id, p)));
@@ -64,7 +66,7 @@ export default function TacticalLineupPitch({ m, a, mk, member }: { m: MatchDeta
     const nRows = Math.max(...rows.keys());
     return s.xi.map((p) => {
       const [r, c] = (p.grid || '1:1').split(':').map(Number); const inRow = rows.get(r)!.length;
-      const depth = 5 + ((r - 1) / Math.max(1, nRows - 1)) * 39; const x = (c / (inRow + 1)) * 100;
+      const depth = 4.5 + ((r - 1) / Math.max(1, nRows - 1)) * 35; const x = (c / (inRow + 1)) * 100;
       return { p, left: home ? x : 100 - x, top: home ? 96 - depth : 4 + depth };
     });
   };
@@ -73,7 +75,7 @@ export default function TacticalLineupPitch({ m, a, mk, member }: { m: MatchDeta
     const s = sqFind(teamId, p); const fl = flags(s); const r = stats.get(p.id)?.rating;
     return (
       <button className={`tp-chip ${home ? 'h' : 'a'}`} style={{ left: `${left}%`, top: `${top}%` }} onClick={() => setSel({ p: { id: p.id, fmId: p.fmId, name: p.name, photo: p.photo, number: p.number, pos: p.pos }, teamId, status: official ? 'titular' : 'probable' })} aria-label={`${p.name}, abrir ficha de apuestas`}>
-        <span className="tp-av"><Avatar name={p.name} photo={p.photo} size={40} ring={home ? '#ffd100' : '#5cc8ff'} /><span className="tp-num">{p.number}</span>
+        <span className="tp-av"><Avatar name={p.name} photo={p.photo} size={36} ring={home ? '#ffd100' : '#5cc8ff'} /><span className="tp-num">{p.number}</span>
           {r && <span className={`tp-rate ${r >= 7.5 ? 'hi' : r >= 6.8 ? 'mid' : 'lo'}`}>{r.toFixed(1)}</span>}
           {(fl.shots || fl.cards || fl.goals) && <span className="tp-flags">{fl.goals && <span className="g"><GoalIcon size={10} /></span>}{fl.shots && <span className="s"><Target size={10} /></span>}{fl.cards && <i className="c" />}</span>}
         </span>
