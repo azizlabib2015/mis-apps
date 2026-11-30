@@ -16,10 +16,13 @@ struct PlaneLoaderView: View {
                 Canvas { g, size in
                     // nubes
                     for i in 0..<3 {
-                        let speed = 40.0 + Double(i) * 25
-                        let x = size.width + 40 - (time * speed).truncatingRemainder(dividingBy: size.width + 80)
-                        g.opacity = 0.15 + Double(i) * 0.07
-                        g.draw(Text("☁️").font(.system(size: 22 + CGFloat(i) * 8)), at: CGPoint(x: x, y: 18 + CGFloat(i) * 26))
+                        let fi = Double(i)
+                        let w = Double(size.width)
+                        let speed: Double = 40 + fi * 25
+                        let x: Double = w + 40 - (time * speed).truncatingRemainder(dividingBy: w + 80)
+                        g.opacity = 0.15 + fi * 0.07
+                        let fontSize = CGFloat(22 + fi * 8)
+                        g.draw(Text("☁️").font(.system(size: fontSize)), at: CGPoint(x: x, y: 18 + fi * 26))
                     }
                     g.opacity = 1
                     let a = CGPoint(x: 26, y: size.height - 24), b = CGPoint(x: size.width - 26, y: size.height - 24), c = CGPoint(x: size.width / 2, y: -10)
@@ -29,9 +32,14 @@ struct PlaneLoaderView: View {
                     g.fill(Path(ellipseIn: CGRect(x: a.x - 6, y: a.y - 6, width: 12, height: 12)), with: .color(DS.sun))
                     g.fill(Path(ellipseIn: CGRect(x: b.x - 6, y: b.y - 6, width: 12, height: 12)), with: .color(DS.violet))
                     // avión
-                    let u = 1 - e
-                    let p = CGPoint(x: u * u * a.x + 2 * u * e * c.x + e * e * b.x, y: u * u * a.y + 2 * u * e * c.y + e * e * b.y)
-                    let d = CGPoint(x: 2 * u * (c.x - a.x) + 2 * e * (b.x - c.x), y: 2 * u * (c.y - a.y) + 2 * e * (b.y - c.y))
+                    let ec = CGFloat(e)
+                    let u: CGFloat = 1 - ec
+                    let px: CGFloat = u * u * a.x + 2 * u * ec * c.x + ec * ec * b.x
+                    let py: CGFloat = u * u * a.y + 2 * u * ec * c.y + ec * ec * b.y
+                    let dx: CGFloat = 2 * u * (c.x - a.x) + 2 * ec * (b.x - c.x)
+                    let dy: CGFloat = 2 * u * (c.y - a.y) + 2 * ec * (b.y - c.y)
+                    let p = CGPoint(x: px, y: py)
+                    let d = CGPoint(x: dx, y: dy)
                     var plane = g
                     plane.translateBy(x: p.x, y: p.y)
                     plane.rotate(by: .radians(atan2(d.y, d.x)))
@@ -61,8 +69,9 @@ struct ConfettiView: View {
                 guard let start else { return }
                 let t = ctx.date.timeIntervalSince(start)
                 for p in parts {
-                    let x = size.width / 2 + p.vx * t * 60
-                    let y = size.height * 0.35 + p.vy * t * 60 + 0.5 * 980 * t * t * 0.6
+                    let w = Double(size.width), h = Double(size.height)
+                    let x: Double = w / 2 + p.vx * t * 60
+                    let y: Double = h * 0.35 + p.vy * t * 60 + 294 * t * t
                     g.opacity = max(0, 1 - t / 2.2)
                     var c = g
                     c.translateBy(x: x, y: y)
