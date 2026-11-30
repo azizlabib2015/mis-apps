@@ -108,7 +108,8 @@ function Shell() {
         {results && (
           <ResultsView key={queryKey(results.q)} query={results.q} title={results.title} onClose={() => setResults(null)} onRoute={goRoute}
             isSaved={saved.some((s) => queryKey(s.query) === queryKey(results.q))}
-            onSave={(q, best) => toggleSaved(q, results.title, best)} />
+            onSave={(q, best) => toggleSaved(q, results.title, best)}
+            onOpenQuery={(q) => setResults({ q, title: queryTitle(q) })} />
         )}
       </AnimatePresence>
     </MotionConfig>

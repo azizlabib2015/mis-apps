@@ -12,7 +12,7 @@ import { haptic } from '../lib/fx'
 
 const stops = (n: number) => (n === 0 ? 'Directo' : n === 1 ? '1 escala' : `${n} escalas`)
 
-export function FlightCard({ f, deal, passengers, onOpen, showDest }: { f: Flight; deal: boolean; passengers: number; onOpen: () => void; showDest?: boolean }) {
+export function FlightCard({ f, deal, passengers, onOpen, showDest, dateBadge }: { f: Flight; deal: boolean; passengers: number; onOpen: () => void; showDest?: boolean; dateBadge?: { text: string; exact: boolean } }) {
   const [logoOk, setLogoOk] = useState(true)
   const dest = getAirport(f.destination)
   return (
@@ -40,6 +40,7 @@ export function FlightCard({ f, deal, passengers, onOpen, showDest }: { f: Fligh
         </div>
       </div>
       <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
+        {dateBadge && <span className={`tag ${dateBadge.exact ? 'tag-deal' : 'tag-violet'}`}>{dateBadge.text}</span>}
         {deal && <motion.span className="tag tag-deal" animate={{ scale: [1, 1.08, 1] }} transition={{ duration: 1.6, repeat: Infinity }}>🔥 Chollo</motion.span>}
         <span className={`tag ${f.transfers === 0 ? 'tag-info' : 'tag-warn'}`}>{stops(f.transfers)}</span>
         {f.durationTo > 0 && <span className="tag tag-violet">{duration(f.durationTo)}</span>}

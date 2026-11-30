@@ -17,7 +17,7 @@ export function SearchPage({ airports, origin, onSearch }: { airports: Airport[]
   const [dest, setDest] = useState<Airport | null>(null) // null = cualquier destino
   const [pick, setPick] = useState<'origin' | 'dest' | null>(null)
   const [oneWay, setOneWay] = useState(false)
-  const [mode, setMode] = useState<DateMode>('flex')
+  const [mode, setMode] = useState<DateMode>('exact')
   const [depart, setDepart] = useState(addDays(today(), 14))
   const [ret, setRet] = useState(addDays(today(), 18))
   const [month, setMonth] = useState(addDays(today(), 20).slice(0, 7))
@@ -48,6 +48,7 @@ export function SearchPage({ airports, origin, onSearch }: { airports: Airport[]
     return {
       origins: origin.origins.map((a) => a.iata), destinations: dest ? [dest.iata] : [], destinationLabel: dest ? dest.city : 'Cualquier destino',
       departFrom, departTo, oneWay, nightsMin: nMin, nightsMax: nMax, maxPrice, directOnly: direct, passengers: pax,
+      ...(mode !== 'month' ? { targetDepart: depart, targetReturn: oneWay ? undefined : ret } : {}),
     }
   }
 
@@ -73,7 +74,7 @@ export function SearchPage({ airports, origin, onSearch }: { airports: Airport[]
         </button>
 
         <Seg id="trip" value={oneWay ? 'ow' : 'rt'} onChange={(v) => setOneWay(v === 'ow')} options={[{ v: 'rt', label: 'Ida y vuelta' }, { v: 'ow', label: 'Solo ida' }]} />
-        <Seg id="datemode" value={mode} onChange={setMode} options={[{ v: 'exact', label: 'Exactas' }, { v: 'flex', label: '±3 días' }, { v: 'month', label: 'Todo el mes' }]} />
+        <Seg id="datemode" value={mode} onChange={setMode} options={[{ v: 'exact', label: 'Exactas' }, { v: 'flex', label: 'Flexibles ±3' }, { v: 'month', label: 'Todo el mes' }]} />
 
         <AnimatePresence mode="wait" initial={false}>
           {mode !== 'month' ? (

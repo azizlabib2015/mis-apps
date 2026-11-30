@@ -37,6 +37,9 @@ export type SearchQuery = {
   maxPrice: number // 0 = sin límite (por persona)
   directOnly: boolean
   passengers: number
+  // Fechas que eligió el usuario (para buscar justo esas y marcar las cercanas)
+  targetDepart?: string
+  targetReturn?: string
 }
 
 export type SortKey = 'price' | 'duration' | 'best'

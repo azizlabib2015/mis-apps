@@ -55,12 +55,21 @@ export function applyFilters(list: Flight[], q: SearchQuery): Flight[] {
       if (!f.returnAt) return false
       const n = nightsBetween(f.departAt, f.returnAt)
       if (n < q.nightsMin || n > q.nightsMax) return false
+      // Fechas exactas: la vuelta tiene que ser justo la elegida
+      if (q.departFrom === q.departTo && q.targetReturn && f.returnAt.slice(0, 10) !== q.targetReturn) return false
     }
     return true
   })
 }
 
 /** Quita duplicados (misma ruta, día y vuelo) quedándose con el más barato. */
+/** Días de diferencia respecto a las fechas elegidas (0 = justo tus fechas). */
+export function dateOffset(f: Flight, q: SearchQuery): { dep: number; ret: number } | null {
+  if (!q.targetDepart) return null
+  const diff = (a: string, b: string) => Math.round((fromYmd(a.slice(0, 10)).getTime() - fromYmd(b).getTime()) / 86400000)
+  return { dep: diff(f.departAt, q.targetDepart), ret: f.returnAt && q.targetReturn ? diff(f.returnAt, q.targetReturn) : 0 }
+}
+
 export function dedupe(list: Flight[]): Flight[] {
   const m = new Map<string, Flight>()
   for (const f of list) {
@@ -147,7 +156,16 @@ export class TravelpayoutsProvider implements FlightProvider {
     const months = monthsBetween(q.departFrom, q.departTo)
     const dests = q.destinations.length ? q.destinations : ['']
     const jobs: Record<string, string>[] = []
-    for (const o of q.origins) for (const d of dests) for (const m of months) {
+    for (const o of q.origins) for (const d of dests) {
+      // Fechas concretas elegidas por el usuario: pedir justo esa ida y esa vuelta
+      if (q.targetDepart && q.targetDepart >= q.departFrom && q.targetDepart <= q.departTo) {
+        const exact: Record<string, string> = { origin: o, departure_at: q.targetDepart, limit: d ? '60' : '150', direct: String(q.directOnly) }
+        if (d) exact.destination = d
+        if (q.oneWay) jobs.push({ ...exact, one_way: 'true' })
+        else if (q.targetReturn) jobs.push({ ...exact, one_way: 'false', return_at: q.targetReturn })
+      }
+      if (q.departFrom === q.departTo && q.targetDepart === q.departFrom && (q.oneWay || q.targetReturn)) continue
+      for (const m of months) {
       const base: Record<string, string> = { origin: o, departure_at: q.departFrom === q.departTo ? q.departFrom : m, limit: d ? '60' : '150', direct: String(q.directOnly) }
       if (d) base.destination = d
       if (q.oneWay) { jobs.push({ ...base, one_way: 'true' }); continue }
@@ -156,6 +174,7 @@ export class TravelpayoutsProvider implements FlightProvider {
       const lastDay = ymd(new Date(fromYmd(`${m}-01`).getFullYear(), fromYmd(`${m}-01`).getMonth() + 1, 0))
       const last = q.departTo < lastDay ? q.departTo : lastDay
       for (const rm of monthsBetween(addDays(first, q.nightsMin), addDays(last, q.nightsMax))) jobs.push({ ...base, one_way: 'false', return_at: rm })
+      }
     }
     const res = await pool(jobs.slice(0, 40), 4, (p) => this.prices(p))
     const ok = res.filter((r): r is PromiseFulfilledResult<Flight[]> => r.status === 'fulfilled').flatMap((r) => r.value)

@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Heart } from 'lucide-react'
 import type { Flight, SearchQuery, SortKey } from '../lib/types'
-import { dealSet, FlightError, getProvider, type FlightProvider } from '../lib/providers'
+import { dateOffset, dealSet, FlightError, getProvider, type FlightProvider } from '../lib/providers'
 import { getAirport } from '../lib/airports'
 import { fmtDateShort, money } from '../lib/format'
 import { haptic } from '../lib/fx'
@@ -12,6 +12,8 @@ import { PlaneLoader } from './PlaneLoader'
 import { PriceCalendar } from './PriceCalendar'
 import { Confetti } from './Confetti'
 import { Empty, Seg, stagger, useToast } from './ui'
+import { checkQuery, findSuggestions, type Suggestion } from '../lib/suggest'
+import { Suggestions } from './Suggestions'
 
 const ERR: Record<string, string> = {
   red: 'Sin conexión. Revisa tu internet y vuelve a intentarlo.',
@@ -22,8 +24,9 @@ const ERR: Record<string, string> = {
   peticion: 'La búsqueda tiene algún dato raro. Revisa origen y destino.',
 }
 
-export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute }: {
+export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute, onOpenQuery }: {
   query: SearchQuery; title: string; onClose: () => void; onSave: (q: SearchQuery, best: number | null) => void; isSaved: boolean; onRoute: (dest: string) => void
+  onOpenQuery: (q: SearchQuery, title: string) => void
 }) {
   const [settings] = useSettings()
   const [provider, setProvider] = useState<FlightProvider | null>(null)
@@ -34,19 +37,32 @@ export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute }:
   const [open, setOpen] = useState<Flight | null>(null)
   const [boom, setBoom] = useState(0)
   const [retry, setRetry] = useState(0)
+  const [sugs, setSugs] = useState<Suggestion[] | null>(null)
+  const [sugsLoading, setSugsLoading] = useState(false)
+  const warning = useMemo(() => checkQuery(query), [query])
   const toast = useToast()
   const anywhere = query.destinations.length === 0
   const single = query.destinations.length === 1 && query.origins.length === 1
 
   useEffect(() => {
     let live = true
-    setList(null); setError('')
+    setList(null); setError(''); setSugs(null)
     getProvider(settings.demo).then(async (p) => {
       setProvider(p)
       try {
         const r = await p.searchCheapest(query)
         if (!live) return
         setList(r)
+        // Pocos o ningún resultado: buscar alternativas para que nunca se quede en blanco
+        const exactCount = query.targetDepart ? r.filter((f) => { const o = dateOffset(f, query); return o && o.dep === 0 && o.ret === 0 }).length : r.length
+        const distinct = query.destinations.length === 0 ? new Set(r.map((f) => f.destination)).size : exactCount
+        if (distinct < 3) {
+          setSugs([]); setSugsLoading(true)
+          findSuggestions(p, query, (partial) => { if (live) setSugs(partial) })
+            .then((final) => { if (live) setSugs(final) })
+            .catch(() => { if (live) setSugs((cur) => cur ?? []) })
+            .finally(() => { if (live) setSugsLoading(false) })
+        }
         const deals = dealSet(r)
         if (r.length && deals.has(r[0].id)) { setBoom((b) => b + 1); haptic('success') }
       } catch (e) {
@@ -74,6 +90,18 @@ export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute }:
   }, [list, sort, anywhere])
 
   const best = list?.length ? Math.min(...list.map((f) => f.price)) : null
+  // Separar "justo tus fechas" de "fechas cercanas"
+  const badge = (f: Flight) => {
+    const o = dateOffset(f, query)
+    if (!o) return undefined
+    if (o.dep === 0 && o.ret === 0) return { text: '📅 Tus fechas', exact: true }
+    const fmt = (n: number, l: string) => (n === 0 ? '' : `${l} ${n > 0 ? '+' : '−'}${Math.abs(n)} día${Math.abs(n) > 1 ? 's' : ''}`)
+    return { text: [fmt(o.dep, 'Ida'), fmt(o.ret, 'Vuelta')].filter(Boolean).join(' · '), exact: false }
+  }
+  const exactList = query.targetDepart ? sorted.filter((f) => badge(f)?.exact) : sorted
+  const nearList = query.targetDepart ? sorted.filter((f) => !badge(f)?.exact) : []
+  const exactBest = exactList.length ? Math.min(...exactList.map((f) => f.price)) : null
+  const nearBest = nearList.length ? Math.min(...nearList.map((f) => f.price)) : null
   const from = query.origins.map((o) => o).join('·')
   const to = anywhere ? '🌍' : query.destinations.length === 1 ? query.destinations[0] : (query.destinationLabel || '…')
 
@@ -85,7 +113,7 @@ export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute }:
           <button className="icon-btn" onClick={onClose} aria-label="Volver"><ArrowLeft size={18} /></button>
           <div className="grow">
             <div className="bold ellipsis" style={{ fontSize: 17 }}>{title}</div>
-            <div className="small muted ellipsis">{fmtDateShort(query.departFrom)} – {fmtDateShort(query.departTo)} · {query.oneWay ? 'solo ida' : `${query.nightsMin}-${query.nightsMax} noches`} · {query.passengers} pers.{query.maxPrice ? ` · máx. ${money(query.maxPrice)}` : ''}</div>
+            <div className="small muted ellipsis">{query.targetDepart && query.departFrom === query.departTo ? `Ida ${fmtDateShort(query.targetDepart)}${query.targetReturn ? ` · Vuelta ${fmtDateShort(query.targetReturn)}` : ' · solo ida'}` : <>{fmtDateShort(query.departFrom)} – {fmtDateShort(query.departTo)} · {query.oneWay ? 'solo ida' : `${query.nightsMin}-${query.nightsMax} noches`}</>} · {query.passengers} pers.{query.maxPrice ? ` · máx. ${money(query.maxPrice)}` : ''}</div>
           </div>
           <button className="icon-btn" onClick={() => { haptic('success'); onSave(query, best); toast(isSaved ? 'Ya estaba en favoritos' : 'Guardado en favoritos: te aviso si baja', 'ok') }} aria-label="Guardar búsqueda">
             <Heart size={18} fill={isSaved ? 'var(--rose)' : 'none'} color={isSaved ? 'var(--rose)' : 'currentColor'} />
@@ -93,6 +121,7 @@ export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute }:
         </div>
 
         {provider?.demo && <div className="tag tag-warn" style={{ marginBottom: 10 }}>Modo demo · precios inventados para probar</div>}
+        {warning && <motion.div className="glass card small" style={{ marginBottom: 12, borderColor: 'rgba(255,194,76,.5)' }} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>⚠️ {warning}</motion.div>}
 
         {single && (
           <div style={{ marginBottom: 12 }}>
@@ -118,19 +147,35 @@ export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute }:
               )}
               {error && <Empty emoji="🌩️" title="Turbulencias" text={error}><button className="btn btn-glass" onClick={() => setRetry((r) => r + 1)}>Reintentar</button></Empty>}
               {list && !list.length && !error && (
-                <Empty emoji="🧳" title="Nada por ese precio" text="Prueba a ampliar fechas, quitar el límite de precio o buscar desde todos los aeropuertos cercanos." />
+                <Suggestions sugs={sugs} loading={sugsLoading} empty passengers={query.passengers} onOpen={(sg) => onOpenQuery(sg.query, sg.title)} onRoute={(d) => { onClose(); onRoute(d) }} />
               )}
               {list && list.length > 0 && (
                 <>
                   <div className="row between" style={{ margin: '2px 2px 10px' }}>
-                    <div className="small muted">{anywhere ? `${sorted.length} destinos` : `${list.length} vuelos`} · desde <b style={{ color: 'var(--deal)' }}>{money((best || 0) * query.passengers)}</b></div>
+                    <div className="small muted">{anywhere ? `${sorted.length} destinos` : `${list.length} ${list.length === 1 ? 'vuelo' : 'vuelos'}`} · desde <b style={{ color: 'var(--deal)' }}>{money((best || 0) * query.passengers)}</b></div>
                   </div>
                   <div style={{ marginBottom: 12 }}>
                     <Seg id="sort" value={sort} onChange={setSort} options={[{ v: 'price', label: 'Más barato' }, { v: 'best', label: 'Mejor' }, { v: 'duration', label: 'Más rápido' }]} />
                   </div>
+                  {query.targetDepart && (
+                    <div className="section-label" style={{ marginTop: 6 }}>
+                      {exactList.length ? `📅 Justo tus fechas (${exactList.length})` : '📅 En tus fechas exactas no hay vuelos'}
+                    </div>
+                  )}
                   <motion.div key={sort} className="list-gap" variants={stagger.container} initial="hidden" animate="show">
-                    {sorted.map((f) => <FlightCard key={f.id} f={f} deal={deals.has(f.id)} passengers={query.passengers} onOpen={() => setOpen(f)} showDest={anywhere || query.destinations.length > 1} />)}
+                    {exactList.map((f) => <FlightCard key={f.id} f={f} deal={deals.has(f.id)} passengers={query.passengers} onOpen={() => setOpen(f)} showDest={anywhere || query.destinations.length > 1} dateBadge={badge(f)} />)}
                   </motion.div>
+                  {nearList.length > 0 && (
+                    <>
+                      <div className="section-label">
+                        🔁 Fechas cercanas ({nearList.length}){exactBest != null && nearBest != null && nearBest < exactBest ? ` · ahorras hasta ${money((exactBest - nearBest) * query.passengers)}` : ''}
+                      </div>
+                      <motion.div key={`near-${sort}`} className="list-gap" variants={stagger.container} initial="hidden" animate="show">
+                        {nearList.map((f) => <FlightCard key={f.id} f={f} deal={deals.has(f.id)} passengers={query.passengers} onOpen={() => setOpen(f)} showDest={anywhere || query.destinations.length > 1} dateBadge={badge(f)} />)}
+                      </motion.div>
+                    </>
+                  )}
+                  {sugs && (sugsLoading || sugs.length > 0) && <Suggestions sugs={sugs} loading={sugsLoading} passengers={query.passengers} onOpen={(sg) => onOpenQuery(sg.query, sg.title)} onRoute={(d) => { onClose(); onRoute(d) }} />}
                 </>
               )}
             </motion.div>
