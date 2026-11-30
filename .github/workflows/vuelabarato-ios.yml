@@ -1,0 +1,34 @@
+# Compila la app nativa VuelaBarato (SwiftUI) en un Mac de GitHub, sin firmar, para comprobar que compila.
+# Gratis en repositorios públicos. Solo se lanza si cambia algo en apps/vuelabarato-ios.
+name: VuelaBarato iOS
+on:
+  push:
+    paths: ['apps/vuelabarato-ios/**', '.github/workflows/vuelabarato-ios.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/vuelabarato-ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: XcodeGen
+        run: brew install xcodegen && xcodegen generate
+      - name: Compilar (simulador, sin firmar)
+        run: |
+          set -o pipefail
+          xcodebuild -project VuelaBarato.xcodeproj -scheme VuelaBarato -sdk iphonesimulator -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*(Sendable|concurrency)|BUILD" || true
+          if grep -q "BUILD SUCCEEDED" build.log; then echo "✅ Compila"; exit 0; fi
+          # Los errores como anotaciones (visibles en la pestaña Checks del commit)
+          grep -E "^/.*error:" build.log | sort -u | head -45 | while IFS= read -r line; do
+            f=$(echo "$line" | cut -d: -f1 | sed "s#.*/apps/vuelabarato-ios/##"); l=$(echo "$line" | cut -d: -f2); msg=$(echo "$line" | cut -d: -f5- )
+            echo "::error file=apps/vuelabarato-ios/$f,line=$l::$msg"
+          done
+          exit 1

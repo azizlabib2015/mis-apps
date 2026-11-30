@@ -1,0 +1,6 @@
+VuelaBarato.xcodeproj/
+VuelaBarato/Info.plist
+VuelaBarato/Resources/airports.csv
+build/
+DerivedData/
+*.xcuserstate

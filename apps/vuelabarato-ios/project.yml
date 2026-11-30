@@ -1,0 +1,43 @@
+# Proyecto Xcode generado con XcodeGen (brew install xcodegen && xcodegen generate)
+name: VuelaBarato
+options:
+  bundleIdPrefix: com.aziz
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: es
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  VuelaBarato:
+    type: application
+    platform: iOS
+    sources:
+      - path: VuelaBarato
+    info:
+      path: VuelaBarato/Info.plist
+      properties:
+        CFBundleDisplayName: VuelaBarato
+        CFBundleDevelopmentRegion: es
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSLocationWhenInUseUsageDescription: "Usamos tu ubicación solo en el iPhone para encontrar tus aeropuertos más cercanos."
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.aziz.vuelabarato.precios]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aziz.vuelabarato
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        ENABLE_PREVIEWS: YES
