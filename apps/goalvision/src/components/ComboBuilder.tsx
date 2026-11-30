@@ -6,6 +6,7 @@ import { Check, Clock, Copy, Flag, Info, Lock, Minus, Pin, Plus, RefreshCw, Sear
 import type { Fixture } from '../api';
 import { getPref, setPref } from '../lib/auth';
 import { quarterKelly } from '../lib/QuantEngine';
+import { Crosshair } from 'lucide-react';
 import { LEVELS, MARKET_TYPES, buildCombo, buildForOdds, comboOdd, comboProb, type Leg, type Level, type MarketType } from '../lib/combo';
 import { Empty, Skeleton, fmtTime } from './ui';
 
@@ -18,7 +19,7 @@ type Props = {
   fixtures: Fixture[] | null; err: string | null; candidates: Fixture[]; scoped: Fixture[]; legs: Leg[]; done: number;
   leagues: { id: number; name: string; country: string; n: number }[];
   noData?: Fixture[]; onRetry?: () => void; lockAdvanced?: boolean; lineupOk?: Record<string, boolean>;
-  matchInfo?: Record<string, { ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean }>; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
+  matchInfo?: Record<string, { ref: { name: string; yellow: number } | null; regional: boolean; limited: boolean; duel?: { label: string; text: string; hot: boolean }[] }>; capped?: { shown: number; total: number; all: () => void }; collapsed?: boolean; onResult?: (r: { count: number; odd: number; p: number; pending: boolean }) => void;
   /** probabilidad conjunta (correlación dentro de cada partido); si no, producto */ jointOf?: (legs: Leg[]) => number;
 };
 
@@ -210,13 +211,14 @@ export default function ComboBuilder({ sp, set, setMany, fixtures, err, candidat
                         : lineupOk[fid] ? <span className="bdg ok"><Check size={12} />XI confirmado</span> : <span className="bdg warn"><Clock size={12} />XI pendiente de confirmar</span>}
                       {matchInfo[fid]?.ref && <span className="bdg" title={matchInfo[fid]!.ref!.name}><Flag size={12} />Árbitro: {matchInfo[fid]!.ref!.yellow.toFixed(1).replace('.', ',')} tarj.</span>}
                       {matchInfo[fid]?.limited && <span className="bdg warn">Datos limitados</span>}
+                      {matchInfo[fid]?.duel?.map((d) => <span key={d.label} className={`bdg duel ${d.hot ? 'hot' : ''}`} title={d.text}><Crosshair size={12} />{d.label}</span>)}
                     </div>
                     <ol className="cb-legs">
                       {ls.map((l) => (
                         <li key={l.id} className={`cb-leg ${combo.length > 2 && l.p === Math.min(...combo.map((x) => x.p)) && l.p < combo.reduce((a, x) => a + x.p, 0) / combo.length - 0.04 ? 'weak' : ''}`}>
                           <div className="cb-leg-main">
                             {f && <span className="cb-legctx">{f.league.name} · {fmtTime(f.date)}</span>}
-                            <span className="cb-tag">{MARKET_TYPES.find((m) => m.id === l.type)?.label}{pinned.includes(l.id) && <em className="cb-pin"><Pin size={11} />fijada</em>}{l.lineup === 'ok' && <em className="cb-xi">titular</em>}</span>
+                            <span className="cb-tag">{MARKET_TYPES.find((m) => m.id === l.type)?.label}{pinned.includes(l.id) && <em className="cb-pin"><Pin size={11} />fijada</em>}{l.lineup === 'ok' && <em className="cb-xi">titular</em>}{l.edge != null && l.edge >= 1.1 && <em className="cb-duel" title="El rival concede por encima de la media en esta estadística">duelo +{Math.round((l.edge - 1) * 100)}%</em>}</span>
                             <b>{l.label}</b>
                             {l.detail && <small className="muted cb-why">{l.detail}</small>}
                             <span className="cb-odds">

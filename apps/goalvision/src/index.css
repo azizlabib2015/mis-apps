@@ -1340,3 +1340,34 @@ h1, h2, h3, .brand, .big-score, .ft-big, .clock, .hero-stats b, .prof-stats b, .
 .cb-bank span { display: inline-flex; align-items: center; gap: 3px; }
 .cb-bank input { width: 70px; min-height: 30px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
 @media (max-width: 420px) { .gs-sim { grid-template-columns: 1fr 1fr; } .gs-sim label { grid-column: 1 / -1; } }
+
+/* ===== Duelo: lo que generan y lo que conceden ===== */
+.pmu { margin-bottom: 14px; }
+.pmu-sub { margin: -4px 0 10px; font-size: 12.5px; }
+.pmu-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 6px; font-size: 13px; }
+.pmu-teams b:last-child { text-align: right; }
+.pmu-rows { display: grid; gap: 10px; }
+.pmu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 10px; border-radius: 12px; background: #0b132b; border: 1px solid #23355e; }
+.pmu-lab { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; color: #c9d2e8; font-size: 12.5px; font-weight: 700; }
+.pmu-side { display: grid; gap: 4px; align-content: start; }
+.pmu-side b { font-family: 'Barlow Condensed', sans-serif; font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
+.pmu-side small { color: #8d9bc4; font-size: 11.5px; line-height: 1.35; }
+.pmu-side.a { text-align: right; }
+.pmu-bar { display: flex; height: 6px; border-radius: 4px; background: #162447; overflow: hidden; }
+.pmu-side.a .pmu-bar { justify-content: flex-end; }
+.pmu-bar i { display: block; border-radius: 4px; background: #ffd100; }
+.pmu-side.a .pmu-bar i { background: #5cc8ff; }
+.pmu-h { display: flex; align-items: center; gap: 6px; margin: 16px 0 8px; font-size: 14px; }
+.pmu-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pmu-col { display: grid; gap: 8px; align-content: start; }
+.pmu-p { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 10px; border-radius: 12px; border: 1px solid #23355e; background: #162447; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pmu-p:hover { border-color: #ffd100; } .pmu-p:focus-visible { outline: 2px solid #ffd100; outline-offset: 2px; }
+.pmu-pi { display: grid; gap: 6px; min-width: 0; }
+.pmu-pi > b { font-size: 14px; }
+.pmu-prob { margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: rgba(255,159,67,.14); color: #ffb877; font-style: normal; font-size: 10.5px; font-weight: 700; }
+.pmu-ang { display: grid; gap: 1px; }
+.pmu-line { font-size: 13px; } .pmu-line strong { color: #10b981; }
+.pmu-ang small { color: #8d9bc4; font-size: 11.5px; line-height: 1.35; } .pmu-ang small.up { color: #ffd100; }
+.pmu-none { margin: 0; font-size: 12.5px; }
+.bdg.duel { color: #c9d2e8; } .bdg.duel.hot { color: #ffd100; border-color: rgba(255,209,0,.4); }
+.cb-duel { margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: rgba(255,209,0,.14); color: #ffd100; font-style: normal; font-size: 10.5px; font-weight: 700; }

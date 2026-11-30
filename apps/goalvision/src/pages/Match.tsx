@@ -17,6 +17,7 @@ import { SummaryTab, FoulsTab, MarketsTab, StatsTab, EventsTab, PlayersTab, Minu
 import MatchHighlightsCard from '../components/match/MatchHighlightsCard';
 import TacticalLineupPitch from '../components/match/TacticalLineupPitch';
 import MatchScripts from '../components/match/MatchScripts';
+import PlayerMatchupCard from '../components/match/PlayerMatchupCard';
 import { legsFor } from '../lib/combo';
 
 const TABS = [
@@ -157,7 +158,7 @@ export default function Match() {
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
           {!a && ['resumen', 'mercados', 'faltas', 'minutos', 'h2h', 'tabla'].includes(tab) ? <Skeleton h={400} /> : (
             <>
-              {tab === 'resumen' && a && mk && <SummaryTab m={m} a={a} mk={mk} ins={ins} go={setTab} rs={rs} />}
+              {tab === 'resumen' && a && mk && <><PlayerMatchupCard m={m} a={a} mk={mk} member={member} /><SummaryTab m={m} a={a} mk={mk} ins={ins} go={setTab} rs={rs} /></>}
               {tab === 'mercados' && a && mk && <><MatchScripts f={m.fixture} a={a} mk={mk} legs={legs} /><MarketsTab m={m} mk={mk} book={a.book} a={a} rs={rs} /></>}
               {tab === 'arbitro' && <RefereeTab m={m} rs={rs} loading={rsLoading} progress={bf} onMore={fmLeague || lpComp ? () => runBackfill(60) : undefined} />}
               {tab === 'stats' && <StatsTab m={m} a={a} rs={rs} />}

@@ -179,7 +179,23 @@ function PicksInner() {
   // probabilidad conjunta: cópula dentro de cada partido, independencia entre partidos
   const jointOf = (ls: Leg[]) => comboJoint(ls, (fid) => probs.get(fid)?.ctx || null);
   const lineupOk = Object.fromEntries(candidates.map((f) => [String(f.id), !!probs.get(String(f.id))?.lineups]));
-  const matchInfo = Object.fromEntries(candidates.map((f) => { const e = probs.get(String(f.id)); return [String(f.id), { ref: e?.ref ?? null, regional: !!e?.regional, limited: !!e?.limited }]; }));
+  // duelo de remates y tiros a puerta: lo que genera cada uno frente a lo que concede el rival
+  const duelOf = (f: Fixture, e: P | null | undefined) => {
+    const du = e?.ctx?.mk.matchup, mk = e?.ctx?.mk; if (!du || !mk) return undefined;
+    const n1 = (x: number | null | undefined) => (x == null ? '—' : x.toFixed(1).replace('.', ','));
+    const short = (s: string) => s.length > 12 ? s.split(' ')[0] : s;
+    const out: { label: string; text: string; hot: boolean }[] = [];
+    const add = (lab: string, eh: number | undefined, ea: number | undefined, gH: number | null, cA: number | null, gA: number | null, cH: number | null) => {
+      if (eh == null || ea == null) return;
+      const mean = gH != null && gA != null ? (gH + gA) / 2 : null;
+      const hot = !!mean && ((cA != null && cA > mean * 1.15) || (cH != null && cH > mean * 1.15));
+      out.push({ label: `${lab} ${n1(eh)}–${n1(ea)}`, hot, text: `${short(f.home.name)} genera ${n1(gH)}, ${short(f.away.name)} concede ${n1(cA)} · ${short(f.away.name)} genera ${n1(gA)}, ${short(f.home.name)} concede ${n1(cH)}` });
+    };
+    add('Remates', mk.shots?.expHome, mk.shots?.expAway, du.home.shots, du.away.shotsAg, du.away.shots, du.home.shotsAg);
+    add('A puerta', mk.sot?.expHome, mk.sot?.expAway, du.home.sot, du.away.sotAg, du.away.sot, du.home.sotAg);
+    return out;
+  };
+  const matchInfo = Object.fromEntries(candidates.map((f) => { const e = probs.get(String(f.id)); return [String(f.id), { ref: e?.ref ?? null, regional: !!e?.regional, limited: !!e?.limited, duel: duelOf(f, e) }]; }));
   const done = candidates.length - todo.length;
   const legs = candidates.flatMap((f) => probs.get(String(f.id))?.legs || []);
 

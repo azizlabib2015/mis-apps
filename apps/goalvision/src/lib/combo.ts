@@ -25,7 +25,8 @@ export const MARKET_TYPES: { id: MarketType; label: string }[] = [
   { id: 'puerta', label: 'Tiros a puerta' }, { id: 'jugador', label: 'Jugadores' },
 ];
 export type Leg = { id: string; fixtureId: string; type: MarketType; label: string; p: number; detail?: string; family?: string; player?: string; lineup?: 'ok' | 'pending';
-  /** cuota real de Bet365 si la hay (1X2 y goles) */ book?: number };
+  /** cuota real de Bet365 si la hay (1X2 y goles) */ book?: number;
+  /** ventaja del duelo: lo que concede el rival en esa estadística ÷ media del duelo (1 = neutro) */ edge?: number };
 /** Familia de mercado: total, local, visitante o jugador. Dos selecciones de la misma familia se contradicen o se solapan. */
 const familyOf = (l: Leg) => l.family || (l.type === 'resultado' ? 'res' : l.type === 'ambos' ? 'btts' : l.id.split(':').slice(1, -1).join(':') || l.type);
 export type Level = 'segura' | 'equilibrada' | 'atrevida';
@@ -150,11 +151,22 @@ function legsForAll(f: Fixture, a: Analysis, mk: Markets, lineups?: Lineup[] | n
         const pid = `${fid}:pl${p.id}`, name = p.name, family = `pl${p.id}`, player = p.name, tag = xi ? ' · titular confirmado' : ' · alineación sin confirmar';
         const per90 = (x: number | undefined) => (((x || 0) / p.minutes) * 90).toFixed(1);
         const mins = ` · ~${Math.round(pm.expMin)}'`;
-        const P = (k: string, label: string, detail: string) => { const prob = pm.probs[k]; if (prob != null) L.push({ id: `${pid}:${k}`, family, player, lineup, fixtureId: fid, type: 'jugador', label: `${name}: ${label}`, p: prob, detail: detail + mins + tag }); };
-        if (p.shots) { const d = `${per90(p.shots)} remates/90'`; P('s', '1+ remate', d); P('s2', '2+ remates', d); P('s3', '3+ remates', d); }
-        if (p.shotsOn) { const d = `${per90(p.shotsOn)} a puerta/90'`; P('t', '1+ tiro a puerta', d); P('t2', '2+ tiros a puerta', d); }
-        if (p.foulsCommitted) { const d = `${per90(p.foulsCommitted)} faltas/90'`; P('fc', '1+ falta cometida', d); P('fc2', '2+ faltas cometidas', d); }
-        if (p.foulsDrawn) { const d = `${per90(p.foulsDrawn)} faltas recibidas/90'`; P('fd', '1+ falta recibida', d); P('fd2', '2+ faltas recibidas', d); }
+        // lo que concede el rival en esa estadística
+        const op = mk.matchup ? (home ? mk.matchup.away : mk.matchup.home) : null, rival = home ? A : H;
+        const n1 = (x: number | null | undefined) => (x == null ? null : x.toFixed(1).replace('.', ','));
+        const vs = (x: number | null | undefined, what: string) => (n1(x) ? ` · ${rival} ${what.replace('#', n1(x)!)}` : '');
+        const du = mk.matchup, avg2 = (x: number | null | undefined, y: number | null | undefined) => (x != null && y != null ? (x + y) / 2 : null);
+        const edgeOf = (x: number | null | undefined, m: number | null) => (x != null && m ? Math.max(0.6, Math.min(1.6, x / m)) : undefined);
+        const EDGE: Record<string, number | undefined> = {
+          s: edgeOf(op?.shotsAg, avg2(du?.home.shots, du?.away.shots)), t: edgeOf(op?.sotAg, avg2(du?.home.sot, du?.away.sot)),
+          fd: edgeOf(op?.fouls, avg2(du?.home.fouls, du?.away.fouls)), fc: edgeOf(op?.foulsDrawn, avg2(du?.home.foulsDrawn, du?.away.foulsDrawn)),
+        };
+        EDGE.k = EDGE.fc != null ? EDGE.fc * (mk.refCardsF ?? 1) : undefined;
+        const P = (k: string, label: string, detail: string) => { const prob = pm.probs[k]; if (prob != null) L.push({ id: `${pid}:${k}`, family, player, lineup, fixtureId: fid, type: 'jugador', label: `${name}: ${label}`, p: prob, detail: detail + mins + tag, edge: EDGE[k.replace(/\d$/, '')] }); };
+        if (p.shots) { const d = `${per90(p.shots)} remates/90'${vs(op?.shotsAg, 'concede # remates')}`; P('s', '1+ remate', d); P('s2', '2+ remates', d); P('s3', '3+ remates', d); }
+        if (p.shotsOn) { const d = `${per90(p.shotsOn)} a puerta/90'${vs(op?.sotAg, 'concede # a puerta')}`; P('t', '1+ tiro a puerta', d); P('t2', '2+ tiros a puerta', d); }
+        if (p.foulsCommitted) { const d = `${per90(p.foulsCommitted)} faltas/90'${vs(op?.foulsDrawn, 'recibe # faltas')}`; P('fc', '1+ falta cometida', d); P('fc2', '2+ faltas cometidas', d); }
+        if (p.foulsDrawn) { const d = `${per90(p.foulsDrawn)} faltas recibidas/90'${vs(op?.fouls, 'comete # faltas')}`; P('fd', '1+ falta recibida', d); P('fd2', '2+ faltas recibidas', d); }
         if (p.assists >= 2) P('a', 'da una asistencia', `${p.assists} asistencias en ${p.apps} partidos`);
         if (p.goals + p.assists >= 3) P('ga', 'marca o asiste', `${p.goals} goles y ${p.assists} asistencias`);
         if ((p.saves || 0) >= 6 && pm.group === 'G') { const d = `${per90(p.saves)} paradas/90'`; P('sv2', '2+ paradas', d); P('sv3', '3+ paradas', d); P('sv4', '4+ paradas', d); }
@@ -238,7 +250,9 @@ export function buildCombo(all: Leg[], opts: { types: MarketType[]; n: number; l
   const strict = pick(true), loose = pick(false);
   // nota: cerca del objetivo del nivel, algo más si es probable y bonus si Bet365 paga por encima de lo justo (EV+)
   const ev = (l: Leg) => (l.book ? Math.max(-0.1, Math.min(0.15, l.p * l.book - 1)) : 0);
-  const score = (l: Leg) => 1 - Math.abs(l.p - target) * 2 + l.p * 0.2 + ev(l) * 1.5 + jitter();
+  // bonus de duelo: el rival concede por encima de la media en esa estadística
+  const duel = (l: Leg) => (l.edge ? Math.max(-0.06, Math.min(0.12, (l.edge - 1) * 0.5)) : 0);
+  const score = (l: Leg) => 1 - Math.abs(l.p - target) * 2 + l.p * 0.2 + ev(l) * 1.5 + duel(l) + jitter();
   strict.sort((x, y) => score(y) - score(x)); loose.sort((x, y) => score(y) - score(x));
 
   const out: Leg[] = [];

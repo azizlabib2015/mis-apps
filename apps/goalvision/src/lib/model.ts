@@ -29,7 +29,10 @@ export type Markets = {
   /** índice de dispersión (varianza/media) de cada contador */ disp: { corners: number; cards: number; fouls: number; shots: number; sot: number };
   /** liga sin estadísticas detalladas: sólo goles y resultado */ basic: boolean;
   /** contexto para el modelo de jugadores */ players: PlayerCtx | null;
+  /** duelo: lo que cada equipo genera y concede por partido (últimos partidos) */ matchup: { home: DuelSide; away: DuelSide } | null;
 };
+export type DuelSide = { shots: number | null; shotsAg: number | null; sot: number | null; sotAg: number | null; corners: number | null; cornersAg: number | null;
+  fouls: number | null; foulsDrawn: number | null; cards: number | null; cardsAg: number | null; gf: number | null; ga: number | null };
 type Ln = { line: number; over: number }[];
 export type TeamLines = { expHome: number; expAway: number; total: number; lines: Ln; home: Ln; away: Ln };
 /** Ajustes externos: factor del árbitro sobre tarjetas y faltas (1 = neutro). */
@@ -189,6 +192,11 @@ export function buildMarkets(a: Analysis, m?: MatchDetail, opts: MarketOpts = {}
     topScores: scores.slice(0, 9), cleanHome: csH, cleanAway: csA, ahHomeMinus1: ah1, ahAwayPlus1: ahA1, winToNilHome: wtnH, winToNilAway: wtnA,
     corners, cards, fouls, shots, sot, live, minuteLeft, refCardsF: rcf, refFoulsF: rff,
     rho, firstHalf, disp, basic, players,
+    matchup: basic ? null : (() => {
+      const side = (r: ReturnType<typeof recentRates>): DuelSide => ({ shots: r.shots, shotsAg: r.shotsAg, sot: r.sot, sotAg: r.sotAg, corners: r.corners, cornersAg: r.cornersAg,
+        fouls: r.fouls, foulsDrawn: r.foulsDrawn, cards: r.yellow, cardsAg: r.oppYellow, gf: r.gf, ga: r.ga });
+      return rh.shots == null && rh.corners == null && ra.shots == null ? null : { home: side(rh), away: side(ra) };
+    })(),
   };
 }
 
