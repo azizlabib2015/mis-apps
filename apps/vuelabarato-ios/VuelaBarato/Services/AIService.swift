@@ -54,8 +54,7 @@ struct GeminiService: Sendable {
             throw GeminiError.other(code)
         }
         guard code == 200 else { throw GeminiError.other(code) }
-        struct Resp: Decodable { struct C: Decodable { struct Content: Decodable { struct Part: Decodable { let text: String?; let thought: Bool? }; let parts: [Part]? }; let content: Content? }; let candidates: [C]? }
-        let r = try JSONDecoder().decode(Resp.self, from: data)
+        let r = try JSONDecoder().decode(GeminiResponse.self, from: data)
         let text = (r.candidates?.first?.content?.parts ?? []).filter { $0.thought != true }.compactMap(\.text).joined()
         guard let d = text.data(using: .utf8), let out = try? JSONDecoder().decode(T.self, from: d) else { throw GeminiError.badJSON }
         return out
@@ -64,6 +63,11 @@ struct GeminiService: Sendable {
     // MARK: Esquemas (subconjunto OpenAPI que acepta Gemini), en JSON para que sean Sendable
     static let filtersSchema = #"{"type": "OBJECT", "properties": {"origin": {"type": "STRING"}, "destinationLabel": {"type": "STRING"}, "departFrom": {"type": "STRING"}, "departTo": {"type": "STRING"}, "oneWay": {"type": "BOOLEAN"}, "nightsMin": {"type": "INTEGER"}, "nightsMax": {"type": "INTEGER"}, "maxPrice": {"type": "NUMBER"}, "directOnly": {"type": "BOOLEAN"}, "passengers": {"type": "INTEGER"}, "summary": {"type": "STRING"}, "destinations": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["origin", "destinations", "destinationLabel", "departFrom", "departTo", "oneWay", "nightsMin", "nightsMax", "maxPrice", "directOnly", "passengers", "summary"]}"#
     static let surpriseSchema = #"{"type": "OBJECT", "properties": {"ideas": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {"iata": {"type": "STRING"}, "city": {"type": "STRING"}, "country": {"type": "STRING"}, "emoji": {"type": "STRING"}, "why": {"type": "STRING"}}, "required": ["iata", "city", "country", "emoji", "why"]}}}, "required": ["ideas"]}"#
+}
+
+private struct GeminiResponse: Decodable {
+    struct C: Decodable { struct Content: Decodable { struct Part: Decodable { let text: String?; let thought: Bool? }; let parts: [Part]? }; let content: Content? }
+    let candidates: [C]?
 }
 
 /// Fachada que usa la app: Gemini si hay key, intérprete local si no.

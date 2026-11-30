@@ -154,11 +154,11 @@ struct TravelpayoutsProvider: FlightProvider {
     private struct ListResponse: Decodable { let success: Bool?; let data: [Item]? }
     private struct MapResponse: Decodable { let success: Bool?; let data: [String: Item]? }
 
-    private static let iso: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f }()
+    private static func date(_ s: String) -> Date? { try? Date(s, strategy: .iso8601) }
 
     private func flight(_ x: Item, base: String) -> Flight? {
-        guard let dep = Self.iso.date(from: x.departure_at) else { return nil }
-        let ret = x.return_at.flatMap { Self.iso.date(from: $0) }
+        guard let dep = Self.date(x.departure_at) else { return nil }
+        let ret = x.return_at.flatMap { Self.date($0) }
         let o = x.origin_airport ?? x.origin, d = x.destination_airport ?? x.destination
         let path = (x.link ?? "").hasPrefix("/") ? String((x.link ?? "").dropFirst()) : (x.link ?? "")
         let url = path.isEmpty ? googleFlightsURL(o, d, dep, ret) : (URL(string: base + path) ?? googleFlightsURL(o, d, dep, ret))
