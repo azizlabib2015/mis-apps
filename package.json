@@ -5,10 +5,11 @@
     "apps/goalvision",
     "apps/admin",
     "apps/poster-xerez",
+    "apps/vuelabarato",
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n goalvision,admin,poster -c green,cyan,yellow \"npm run dev -w @mis-apps/goalvision\" \"npm run dev -w @mis-apps/admin\" \"npm run dev -w @mis-apps/poster-xerez\"",
+    "dev": "concurrently -n goalvision,admin,poster,vuelos -c green,cyan,yellow,magenta \"npm run dev -w @mis-apps/goalvision\" \"npm run dev -w @mis-apps/admin\" \"npm run dev -w @mis-apps/poster-xerez\" \"npm run dev -w @mis-apps/vuelabarato\"",
     "build": "npm run build --workspaces --if-present"
   },
   "devDependencies": {

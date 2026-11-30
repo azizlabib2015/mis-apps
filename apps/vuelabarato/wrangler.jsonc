@@ -1,0 +1,27 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "vuelabarato",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/"]
+  },
+  "vars": {
+    // Modelo de Gemini con nivel gratuito (Google AI Studio). Si Google lo retira, cámbialo aquí.
+    "GEMINI_MODEL": "gemini-3.8-flash",
+    "GEMINI_FALLBACK_MODEL": "gemini-3.5-flash-lite"
+  },
+  // Secretos (Cloudflare → Workers → vuelabarato → Settings → Variables and Secrets → Add → Secret):
+  //   TRAVELPAYOUTS_TOKEN  → token gratuito de Travelpayouts (Aviasales Data API)
+  //   GEMINI_API_KEY       → API key gratuita de Google AI Studio (sin activar facturación)
+  // Sin ellos la app funciona igual con datos de demostración y con el intérprete de frases local.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "plataforma", "database_id": "b71bfb18-3512-4b42-9586-6d11f815decb" }
+  ],
+  "observability": { "enabled": true }
+}
