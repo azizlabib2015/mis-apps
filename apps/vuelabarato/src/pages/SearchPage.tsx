@@ -39,16 +39,18 @@ export function SearchPage({ airports, origin, onSearch }: { airports: Airport[]
 
   const build = (): SearchQuery => {
     const stay = Math.max(1, Math.round((fromYmd(ret).getTime() - fromYmd(depart).getTime()) / 86400000))
-    let departFrom = depart; let departTo = depart; let nMin = stay; let nMax = stay
-    if (mode === 'flex') { departFrom = addDays(depart, -3) < today() ? today() : addDays(depart, -3); departTo = addDays(depart, 3); nMin = Math.max(1, stay - 1); nMax = stay + 1 }
+    // Fechas fijas o flexibles: se busca un margen de ±3 días para tener siempre opciones,
+    // pero en "fijas" se enseñan primero los vuelos de tus fechas exactas.
+    const departFrom = addDays(depart, -3) < today() ? today() : addDays(depart, -3)
+    let from = departFrom; let departTo = addDays(depart, 3); let nMin = Math.max(1, stay - 2); let nMax = stay + 2
     if (mode === 'month') {
-      const f = `${month}-01`; departFrom = f < today() ? today() : f
+      const f = `${month}-01`; from = f < today() ? today() : f
       const d = fromYmd(f); departTo = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)); nMin = nights[0]; nMax = nights[1]
     }
     return {
       origins: origin.origins.map((a) => a.iata), destinations: dest ? [dest.iata] : [], destinationLabel: dest ? dest.city : 'Cualquier destino',
-      departFrom, departTo, oneWay, nightsMin: nMin, nightsMax: nMax, maxPrice, directOnly: direct, passengers: pax,
-      ...(mode !== 'month' ? { targetDepart: depart, targetReturn: oneWay ? undefined : ret } : {}),
+      departFrom: from, departTo, oneWay, nightsMin: nMin, nightsMax: nMax, maxPrice, directOnly: direct, passengers: pax,
+      ...(mode !== 'month' ? { targetDepart: depart, targetReturn: oneWay ? undefined : ret, dateMode: mode } : {}),
     }
   }
 
@@ -74,7 +76,7 @@ export function SearchPage({ airports, origin, onSearch }: { airports: Airport[]
         </button>
 
         <Seg id="trip" value={oneWay ? 'ow' : 'rt'} onChange={(v) => setOneWay(v === 'ow')} options={[{ v: 'rt', label: 'Ida y vuelta' }, { v: 'ow', label: 'Solo ida' }]} />
-        <Seg id="datemode" value={mode} onChange={setMode} options={[{ v: 'exact', label: 'Exactas' }, { v: 'flex', label: 'Flexibles ±3' }, { v: 'month', label: 'Todo el mes' }]} />
+        <Seg id="datemode" value={mode} onChange={setMode} options={[{ v: 'exact', label: 'Fechas fijas' }, { v: 'flex', label: 'Flexibles ±3' }, { v: 'month', label: 'Todo el mes' }]} />
 
         <AnimatePresence mode="wait" initial={false}>
           {mode !== 'month' ? (

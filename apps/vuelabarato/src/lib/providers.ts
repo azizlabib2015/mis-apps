@@ -178,6 +178,34 @@ export class TravelpayoutsProvider implements FlightProvider {
     }
     const res = await pool(jobs.slice(0, 40), 4, (p) => this.prices(p))
     const ok = res.filter((r): r is PromiseFulfilledResult<Flight[]> => r.status === 'fulfilled').flatMap((r) => r.value)
+    // Ida y vuelta con fechas exactas: la caché casi nunca tiene esa pareja justa,
+    // así que también se buscan la ida y la vuelta como 2 billetes sueltos y se suman.
+    if (!q.oneWay && q.targetDepart && q.targetReturn && q.destinations.length) {
+      const retFrom = addDays(q.targetReturn, -3) < q.departFrom ? q.departFrom : addDays(q.targetReturn, -3)
+      const retTo = addDays(q.targetReturn, 3)
+      const pairs = q.origins.flatMap((o) => q.destinations.map((d) => [o, d] as const)).slice(0, 6)
+      const oneWays = async (o: string, d: string, from: string, to: string) => {
+        const singles = await Promise.all(monthsBetween(from, to).map((m) => this.prices({ origin: o, destination: d, departure_at: m, one_way: 'true', direct: String(q.directOnly), limit: '100', sorting: 'price' }).catch(() => [] as Flight[])))
+        return singles.flat().filter((f) => { const day = f.departAt.slice(0, 10); return day >= from && day <= to })
+      }
+      const split = await pool(pairs, 2, async ([o, d]) => {
+        const [out, back] = await Promise.all([oneWays(o, d, q.departFrom, q.departTo), oneWays(d, o, retFrom, retTo)])
+        const combos: Flight[] = []
+        for (const a of out.sort((x, y) => x.price - y.price).slice(0, 8)) {
+          for (const b of back.sort((x, y) => x.price - y.price).slice(0, 8)) {
+            const n = nightsBetween(a.departAt, b.departAt)
+            if (n < q.nightsMin || n > q.nightsMax) continue
+            combos.push({
+              id: `split-${a.id}-${b.id}`, origin: a.origin, destination: a.destination, price: a.price + b.price, airline: a.airline,
+              flightNumber: a.flightNumber, departAt: a.departAt, returnAt: b.departAt, transfers: a.transfers, returnTransfers: b.transfers,
+              durationTo: a.durationTo, durationBack: b.durationTo, link: a.link, returnLink: b.link, split: true, source: 'tp',
+            })
+          }
+        }
+        return combos
+      })
+      for (const r of split) if (r.status === 'fulfilled') ok.push(...r.value)
+    }
     if (!ok.length) {
       const err = res.find((r): r is PromiseRejectedResult => r.status === 'rejected')
       if (err) throw err.reason
@@ -258,6 +286,12 @@ export class MockFlightProvider implements FlightProvider {
         if (f) out.push(f)
         day = addDays(day, q.destinations.length ? 1 : 3)
       }
+    }
+    // En las fechas exactas elegidas, también la pareja justa ida/vuelta
+    if (q.targetDepart) for (const o of q.origins) for (const d of dests.slice(0, 20)) {
+      const n = q.oneWay || !q.targetReturn ? 0 : Math.max(1, Math.round((fromYmd(q.targetReturn).getTime() - fromYmd(q.targetDepart).getTime()) / 86400000))
+      const f = this.gen(o, d, q.targetDepart, q.oneWay, n)
+      if (f) out.push(f)
     }
     return dedupe(applyFilters(out, q)).slice(0, 300)
   }

@@ -22,6 +22,8 @@ export type Flight = {
   durationTo: number // minutos
   durationBack?: number
   link: string // URL absoluta para reservar
+  returnLink?: string // si ida y vuelta son 2 billetes separados
+  split?: boolean // ida y vuelta compradas por separado
   source: 'tp' | 'mock'
 }
 
@@ -40,6 +42,7 @@ export type SearchQuery = {
   // Fechas que eligió el usuario (para buscar justo esas y marcar las cercanas)
   targetDepart?: string
   targetReturn?: string
+  dateMode?: 'exact' | 'flex' // exact: primero tus fechas y aparte las cercanas
 }
 
 export type SortKey = 'price' | 'duration' | 'best'

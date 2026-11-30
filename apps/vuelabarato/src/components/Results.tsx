@@ -98,8 +98,9 @@ export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute, o
     const fmt = (n: number, l: string) => (n === 0 ? '' : `${l} ${n > 0 ? '+' : '−'}${Math.abs(n)} día${Math.abs(n) > 1 ? 's' : ''}`)
     return { text: [fmt(o.dep, 'Ida'), fmt(o.ret, 'Vuelta')].filter(Boolean).join(' · '), exact: false }
   }
-  const exactList = query.targetDepart ? sorted.filter((f) => badge(f)?.exact) : sorted
-  const nearList = query.targetDepart ? sorted.filter((f) => !badge(f)?.exact) : []
+  const split = !!query.targetDepart && query.dateMode !== 'flex'
+  const exactList = split ? sorted.filter((f) => badge(f)?.exact) : sorted
+  const nearList = split ? sorted.filter((f) => !badge(f)?.exact) : []
   const exactBest = exactList.length ? Math.min(...exactList.map((f) => f.price)) : null
   const nearBest = nearList.length ? Math.min(...nearList.map((f) => f.price)) : null
   const from = query.origins.map((o) => o).join('·')
@@ -113,7 +114,7 @@ export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute, o
           <button className="icon-btn" onClick={onClose} aria-label="Volver"><ArrowLeft size={18} /></button>
           <div className="grow">
             <div className="bold ellipsis" style={{ fontSize: 17 }}>{title}</div>
-            <div className="small muted ellipsis">{query.targetDepart && query.departFrom === query.departTo ? `Ida ${fmtDateShort(query.targetDepart)}${query.targetReturn ? ` · Vuelta ${fmtDateShort(query.targetReturn)}` : ' · solo ida'}` : <>{fmtDateShort(query.departFrom)} – {fmtDateShort(query.departTo)} · {query.oneWay ? 'solo ida' : `${query.nightsMin}-${query.nightsMax} noches`}</>} · {query.passengers} pers.{query.maxPrice ? ` · máx. ${money(query.maxPrice)}` : ''}</div>
+            <div className="small muted ellipsis">{query.targetDepart ? `Ida ${fmtDateShort(query.targetDepart)}${query.targetReturn ? ` · Vuelta ${fmtDateShort(query.targetReturn)}` : ' · solo ida'}` : <>{fmtDateShort(query.departFrom)} – {fmtDateShort(query.departTo)} · {query.oneWay ? 'solo ida' : `${query.nightsMin}-${query.nightsMax} noches`}</>} · {query.passengers} pers.{query.maxPrice ? ` · máx. ${money(query.maxPrice)}` : ''}</div>
           </div>
           <button className="icon-btn" onClick={() => { haptic('success'); onSave(query, best); toast(isSaved ? 'Ya estaba en favoritos' : 'Guardado en favoritos: te aviso si baja', 'ok') }} aria-label="Guardar búsqueda">
             <Heart size={18} fill={isSaved ? 'var(--rose)' : 'none'} color={isSaved ? 'var(--rose)' : 'currentColor'} />
@@ -157,9 +158,9 @@ export function ResultsView({ query, title, onClose, onSave, isSaved, onRoute, o
                   <div style={{ marginBottom: 12 }}>
                     <Seg id="sort" value={sort} onChange={setSort} options={[{ v: 'price', label: 'Más barato' }, { v: 'best', label: 'Mejor' }, { v: 'duration', label: 'Más rápido' }]} />
                   </div>
-                  {query.targetDepart && (
+                  {split && (
                     <div className="section-label" style={{ marginTop: 6 }}>
-                      {exactList.length ? `📅 Justo tus fechas (${exactList.length})` : '📅 En tus fechas exactas no hay vuelos'}
+                      {exactList.length ? `📅 Justo tus fechas (${exactList.length})` : '📅 Justo en tus fechas no hay precios · mira estas fechas cercanas 👇'}
                     </div>
                   )}
                   <motion.div key={sort} className="list-gap" variants={stagger.container} initial="hidden" animate="show">

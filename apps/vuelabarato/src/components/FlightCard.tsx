@@ -43,6 +43,7 @@ export function FlightCard({ f, deal, passengers, onOpen, showDest, dateBadge }:
         {dateBadge && <span className={`tag ${dateBadge.exact ? 'tag-deal' : 'tag-violet'}`}>{dateBadge.text}</span>}
         {deal && <motion.span className="tag tag-deal" animate={{ scale: [1, 1.08, 1] }} transition={{ duration: 1.6, repeat: Infinity }}>🔥 Chollo</motion.span>}
         <span className={`tag ${f.transfers === 0 ? 'tag-info' : 'tag-warn'}`}>{stops(f.transfers)}</span>
+        {f.split && <span className="tag tag-violet">ida + vuelta por separado</span>}
         {f.durationTo > 0 && <span className="tag tag-violet">{duration(f.durationTo)}</span>}
         {f.source === 'mock' && <span className="tag" style={{ background: 'var(--glass-strong)', color: 'var(--muted)' }}>demo</span>}
       </div>
@@ -73,9 +74,17 @@ export function FlightDetail({ f, open, onClose, passengers, saved, onSave, onRo
           <Leg label="Ida" iso={f.departAt} from={f.origin} to={f.destination} min={f.durationTo} transfers={f.transfers} />
           {f.returnAt && <><div className="divider" /><Leg label="Vuelta" iso={f.returnAt} from={f.destination} to={f.origin} min={f.durationBack || 0} transfers={f.returnTransfers ?? 0} /></>}
         </div>
-        <a className="btn btn-primary btn-block" href={f.source === 'mock' ? googleFlightsUrl(f.origin, f.destination, f.departAt, f.returnAt) : f.link} target="_blank" rel="noreferrer">
-          <ExternalLink size={18} /> {f.source === 'mock' ? 'Ver precios reales en Google Flights' : 'Ver y reservar en Aviasales'}
-        </a>
+        {f.split ? (
+          <>
+            <p className="small muted" style={{ margin: 0 }}>💡 Sale más barato (o solo hay datos) comprando la ida y la vuelta como 2 billetes separados. El precio de arriba es la suma.</p>
+            <a className="btn btn-primary btn-block" href={f.link} target="_blank" rel="noreferrer"><ExternalLink size={18} /> Reservar la ida</a>
+            <a className="btn btn-primary btn-block" href={f.returnLink} target="_blank" rel="noreferrer"><ExternalLink size={18} /> Reservar la vuelta</a>
+          </>
+        ) : (
+          <a className="btn btn-primary btn-block" href={f.source === 'mock' ? googleFlightsUrl(f.origin, f.destination, f.departAt, f.returnAt) : f.link} target="_blank" rel="noreferrer">
+            <ExternalLink size={18} /> {f.source === 'mock' ? 'Ver precios reales en Google Flights' : 'Ver y reservar en Aviasales'}
+          </a>
+        )}
         {f.source !== 'mock' && (
           <a className="btn btn-glass btn-block" href={googleFlightsUrl(f.origin, f.destination, f.departAt, f.returnAt)} target="_blank" rel="noreferrer"><ExternalLink size={18} /> Comparar en Google Flights</a>
         )}
