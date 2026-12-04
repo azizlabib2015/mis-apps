@@ -1,6 +1,6 @@
 // Service worker de Jornada de laboratorio: guarda la app para que abra sin conexión en el laboratorio.
 // Red primero (así cada cambio publicado llega al momento) y, si no hay red, la copia guardada.
-const CACHE = 'jornada-lab-v1';
+const CACHE = 'jornada-lab-v2';
 const FILES = ['/', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).catch(() => {})); });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
