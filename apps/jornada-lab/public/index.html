@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jornada de laboratorio</title>
+<meta name="description" content="Planifica tus análisis y aprovecha las esperas de los equipos">
+<meta name="theme-color" content="#0b4f8a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jornada Lab">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, calm, a lab notebook that plans for you.
+   IDEA: the instrument log sheet — one lane for you, one per piece of equipment.
+   PICTURE: planner = big touch cards per analysis; results = the day's Gantt and a "now / next" card.
+   COLOUR and TYPE: white plate, ink, prussian for you, carmine for "now"; Literata titles, Inter UI.
+   LAYOUT: sticky top bar with two views, single calm column, results figures then timeline then agenda. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8ebf1);--mut:light-dark(#5b6270,#9aa3b2);--line:light-dark(#e3e6ec,#272c36);--soft:light-dark(#f3f5f8,#181c23);--pr:light-dark(#0b4f8a,#6aa8e6);--prs:light-dark(#e6eef6,#13263a);--cr:light-dark(#c1121f,#ff5a66);--card:light-dark(#fff,#141820)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Literata,Georgia,serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(26px,4vw,34px)}h3{font-size:20px}
+.wrap{max-width:1000px;margin:0 auto;padding:clamp(18px,3vw,36px) max(4vw,16px) 120px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;width:100%}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:0 14px;cursor:pointer}
+button.pri{background:var(--pr);border-color:var(--pr);color:#fff;font-weight:600}
+:focus-visible{outline:3px solid var(--pr);outline-offset:2px}
+.muted{color:var(--mut);font-size:14px}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar .in{max-width:1000px;margin:0 auto;padding:10px max(4vw,16px);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.bar h1{font-size:22px}
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:4px;gap:4px}
+.seg a{min-height:40px;display:flex;align-items:center;padding:0 16px;border-radius:9px;color:var(--mut);text-decoration:none;font-weight:600}
+.seg a[aria-current=page]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+@media(max-width:600px){.bar h1{font-size:19px}.seg{width:100%}.seg a{flex:1;justify-content:center}}
+</style>
+<header class="bar"><div class="in"><h1>Jornada de laboratorio</h1>
+<nav class="seg" aria-label="Vistas"><a href="#planificar" id="nPlan">1 · Planificar</a><a href="#resultados" id="nRes">2 · Resultados</a></nav></div></header>
+
+<!-- ================= PLANIFICAR ================= -->
+<style>
+.sec{margin-bottom:34px}.sech{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:end;margin-bottom:28px;padding:18px;border-radius:14px;background:var(--prs)}
+.lead label{font-size:14px;color:var(--mut);display:block;margin-bottom:4px}
+.lead .r{display:flex;gap:8px}.lead input{width:140px;font-size:20px;font-weight:600}
+.card{border:1px solid var(--line);border-radius:14px;background:var(--card);margin-top:14px;overflow:hidden}
+.ch{display:flex;gap:8px;align-items:center;padding:10px 10px 10px 0}
+.sw{width:8px;align-self:stretch;flex:none}
+.ch{flex-wrap:wrap}.ch input{flex:1 1 200px;font-weight:600;font-size:18px;border-color:transparent;background:transparent}
+.ch input:hover,.ch input:focus{border-color:var(--line)}
+.tot{font-size:14px;color:var(--mut);white-space:nowrap;margin-right:auto}
+@media(max-width:600px){.ch{padding-left:12px;position:relative}.sw{position:absolute;left:0;top:0;bottom:0}.ch input{flex-basis:100%}}
+.ib{width:44px;padding:0;flex:none;background:transparent;border-color:transparent;color:var(--mut);font-size:18px}
+.ib:hover{background:var(--soft)}
+.body{padding:0 14px 14px}
+.st{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.num{width:28px;height:28px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:13px;font-weight:600;margin-top:8px}
+.sr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sr>input{flex:1 1 160px}
+.stp{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.stp button{border:0;border-radius:0;width:44px;padding:0;font-size:20px;background:var(--soft)}
+.stp input{width:58px;border:0;border-radius:0;text-align:center;font-weight:600;padding:0;-moz-appearance:textfield}
+.stp input::-webkit-inner-spin-button{display:none}
+.stp span{font-size:13px;color:var(--mut);padding-right:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{min-height:38px;border-radius:999px;padding:0 14px;font-size:14px;background:transparent}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.eqc[aria-pressed=true]{background:var(--pr);border-color:var(--pr);color:#fff}
+.hint{font-size:13px;color:var(--mut);margin-top:6px}
+.add{display:flex;flex-wrap:wrap;gap:6px;padding-top:12px;border-top:1px solid var(--line)}
+.add button{min-height:38px;font-size:14px;border-style:dashed;background:transparent}
+.eqrow{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.big{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.big .pri{flex:1 1 220px;min-height:54px;font-size:18px}
+.legendw{font-size:14px;color:var(--mut);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px;margin-top:8px}
+@media(max-width:600px){.legendw{grid-template-columns:1fr}.lead{grid-template-columns:1fr}}
+</style>
+<main class="wrap" id="vPlan">
+  <div class="lead">
+    <div><label for="t0">Empiezo la jornada a las</label><div class="r"><input id="t0" type="time" value="08:00"><button id="nowBtn">Ahora</button></div></div>
+    <div class="muted" id="miniSum"></div>
+  </div>
+
+  <section class="sec">
+    <div class="sech"><h2>Equipos</h2><button id="addE">+ Equipo</button></div>
+    <p class="muted" style="margin:0 0 4px">Pon cuánto tarda cada equipo en calentarse. Se enciende al empezar y, mientras tanto, preparas muestras.</p>
+    <div id="eqs"></div>
+  </section>
+
+  <section class="sec">
+    <div class="sech"><h2>Análisis de hoy</h2><button id="addA" class="pri">+ Análisis</button></div>
+    <p class="muted" style="margin:0">Añade los pasos en orden. Usa ⧉ para repetir el mismo análisis con otra muestra; el de más arriba tiene prioridad.</p>
+    <div class="legendw"><span><b>Tú</b>: te ocupa a ti (preparar, pesar, pipetear)</span><span><b>Equipo</b>: la máquina trabaja sola y tú quedas libre</span><span><b>Tú + equipo</b>: debes estar delante (medir, inyectar)</span><span><b>Espera</b>: no ocupa a nadie (enfriar, reposar)</span></div>
+    <div id="anal"></div>
+  </section>
+
+  <div class="big"><a href="#resultados" style="flex:1 1 220px;display:flex"><button class="pri" style="width:100%" tabindex="-1">Ver mi planificación →</button></a><button id="reset">Restaurar ejemplo</button></div>
+  <p class="muted">Los datos de ejemplo son orientativos; cámbialos por los tuyos. Todo se guarda en este navegador.</p>
+</main>
+
+<!-- ================= RESULTADOS ================= -->
+<style>
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:6px 0 24px}
+.fg{border-top:2px solid var(--ink);padding-top:8px}.fg b{display:block;font:600 clamp(24px,4vw,36px)/1.1 Literata,serif;white-space:nowrap}
+.fg span{font-size:14px;color:var(--mut)}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.nowc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:24px}
+.nc{border-radius:14px;padding:14px 16px;background:var(--soft)}.nc.on{background:color-mix(in srgb,var(--cr) 10%,var(--card));border:1px solid color-mix(in srgb,var(--cr) 35%,transparent)}
+.nc small{font-size:13px;color:var(--mut);display:block}.nc b{font-size:18px;display:block;margin:2px 0}
+@media(max-width:600px){.nowc{grid-template-columns:1fr}}
+.gwrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.gantt{position:relative;padding:30px 12px 8px 0}
+.lane{display:grid;grid-template-columns:112px 1fr;min-height:48px;border-top:1px solid var(--line)}
+.lane>span{position:sticky;left:0;background:var(--card);z-index:4;padding:0 8px 0 12px;font-size:13px;font-weight:600;line-height:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{position:relative;height:48px}
+.blk{position:absolute;top:7px;bottom:7px;border-radius:7px;padding:3px 7px;font-size:12px;line-height:1.3;color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.blk.w{background:repeating-linear-gradient(135deg,var(--soft) 0 6px,transparent 6px 12px)!important;color:var(--ink);border:1.5px dashed}
+.blk.h{background:var(--mut)!important}
+.tick{position:absolute;top:8px;bottom:0;border-left:1px solid var(--line);font-size:12px;color:var(--mut);padding-left:4px;pointer-events:none}
+.nowl{position:absolute;top:0;bottom:0;border-left:2px solid var(--cr);z-index:5;pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 30px;font-size:14px;color:var(--mut)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.agh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.agenda{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.agenda li{display:grid;grid-template-columns:120px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.agenda time{font:600 18px/1.3 Literata,serif;white-space:nowrap}
+.agenda .me{font-weight:600}.agenda .who{font-size:13px;color:var(--mut)}
+.agenda li.cur{background:color-mix(in srgb,var(--cr) 8%,transparent)}
+.agenda li.free time{color:var(--mut);font-weight:400}.agenda li.free{color:var(--mut)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+@media(max-width:600px){.agenda li{grid-template-columns:98px 1fr}.agenda time{font-size:16px}}
+.empty{padding:40px 20px;text-align:center;border:1px dashed var(--line);border-radius:14px}
+</style>
+<main class="wrap" id="vRes" hidden>
+  <h2 id="resTitle">Tu jornada</h2>
+  <p class="muted" id="resSub" style="margin:6px 0 16px"></p>
+  <div id="resBody">
+    <div class="figs" id="figs"></div>
+    <div class="nowc" id="nowc"></div>
+    <h3 style="margin-bottom:10px">Cronograma</h3>
+    <div class="gwrap"><div class="gantt" id="gantt"></div></div>
+    <div class="legend" id="legend"></div>
+    <div class="agh"><h3>Agenda</h3>
+      <div class="seg" role="group" aria-label="Filtro"><a href="javascript:void 0" id="fMe" aria-current="page">Solo lo mío</a><a href="javascript:void 0" id="fAll">Todo</a></div></div>
+    <ul class="agenda" id="agenda"></ul>
+    <div class="big"><button id="copy">Copiar agenda</button><a href="#planificar"><button tabindex="-1">← Editar análisis</button></a></div>
+    <p class="muted" id="copyMsg"></p>
+  </div>
+  <div class="empty" id="resEmpty" hidden><p>Aún no hay análisis con tiempos.</p><a href="#planificar"><button class="pri" tabindex="-1">Empezar a planificar</button></a></div>
+</main>
+
+<script>
+{
+const COLORS=['#0b4f8a','#c1121f','#2a7f62','#b5651d','#6b3fa0','#0e7c86','#9c2a6b','#5a6b1f'];
+const WHO={yo:'Tú',eq:'Equipo',ambos:'Tú + equipo',espera:'Espera'};
+const PRESETS=[['Preparación','Preparar muestra',20,'yo'],['Reacción','Reacción',30,'eq'],['Enfriamiento','Enfriamiento',15,'espera'],['Medida','Medida',10,'ambos'],['Otro','Nuevo paso',10,'yo']];
+const $=id=>document.getElementById(id);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sample=()=>{const r='e1',s='e2';return{start:'08:00',eqs:[{id:r,name:'Reactor',warm:30},{id:s,name:'Espectrofotómetro',warm:20}],
+ an:[{id:uid(),name:'Síntesis A',steps:[{n:'Preparar muestra',m:20,w:'yo',e:''},{n:'Reacción',m:60,w:'eq',e:r},{n:'Enfriamiento',m:20,w:'espera',e:''},{n:'Medida',m:10,w:'ambos',e:s}]},
+ {id:uid(),name:'Síntesis B',steps:[{n:'Preparar muestra',m:25,w:'yo',e:''},{n:'Reacción',m:45,w:'eq',e:r},{n:'Enfriamiento',m:15,w:'espera',e:''},{n:'Medida',m:10,w:'ambos',e:s}]},
+ {id:uid(),name:'Control de calidad',steps:[{n:'Diluciones',m:30,w:'yo',e:''},{n:'Lectura',m:15,w:'ambos',e:s}]}]}};
+let S;try{S=JSON.parse(localStorage.getItem('jornadaLab'))}catch(e){}
+if(!S||!Array.isArray(S.an)||!Array.isArray(S.eqs))S=sample();
+let view='me';const closed=new Set();
+const save=()=>{try{localStorage.setItem('jornadaLab',JSON.stringify(S))}catch(e){}};
+const toMin=t=>{const[h,m]=(t||'08:00').split(':').map(Number);return h*60+(m||0)};
+const fmt=m=>{m=Math.round(m);const h=Math.floor(m/60)%24;return String(h).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const dur=m=>m>=60?Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':''):m+' min';
+const needsEq=w=>w==='eq'||w==='ambos';
+const eqName=id=>(S.eqs.find(e=>e.id===id)||{}).name||'';
+
+/* ---------- planificador (algoritmo) ---------- */
+function plan(){
+  const t0=toMin(S.start),busy={me:[]},items=[];
+  const used=new Set();S.an.forEach(a=>a.steps.forEach(s=>{if(needsEq(s.w)&&s.e)used.add(s.e)}));
+  S.eqs.forEach(e=>{busy[e.id]=[];if(used.has(e.id)&&e.warm>0){busy[e.id].push([t0,t0+ +e.warm]);items.push({a:null,n:'Calentamiento',lane:e.id,s:t0,f:t0+ +e.warm,w:'eq',eq:e.name})}});
+  const fits=(res,t,d)=>{let mv=true;while(mv){mv=false;for(const r of res)for(const[b,f]of busy[r])if(t<f&&t+d>b){t=f;mv=true}}return t};
+  const st=S.an.map((a,i)=>({a,i,k:0,ready:t0,rest:a.steps.reduce((x,s)=>x+(+s.m||0),0)}));
+  for(let g=0;g<1000;g++){
+    let best=null;
+    for(const x of st){
+      while(x.k<x.a.steps.length&&!(+x.a.steps[x.k].m>0))x.k++;
+      if(x.k>=x.a.steps.length)continue;
+      const s=x.a.steps[x.k],d=+s.m,res=[];
+      if(s.w==='yo'||s.w==='ambos')res.push('me');
+      if(needsEq(s.w)&&busy[s.e])res.push(s.e);
+      const t=fits(res,x.ready,d);
+      if(!best||t<best.t||(t===best.t&&x.rest>best.x.rest))best={x,t,d,res,s};
+    }
+    if(!best)break;
+    const{x,t,d,res,s}=best;
+    res.forEach(r=>busy[r].push([t,t+d]));
+    const lane=res.includes(s.e)?s.e:res.includes('me')?'me':'wait';
+    items.push({a:x.a,ai:x.i,n:s.n,lane,s:t,f:t+d,w:s.w,eq:eqName(s.e)});
+    if(s.w==='ambos')items.push({a:x.a,ai:x.i,n:s.n,lane:'me',s:t,f:t+d,w:s.w,eq:eqName(s.e),dup:1});
+    x.ready=t+d;x.rest-=d;x.k++;
+  }
+  items.sort((p,q)=>p.s-q.s||p.f-q.f);
+  const end=items.reduce((m,i)=>Math.max(m,i.f),t0);
+  const work=busy.me.reduce((x,[b,f])=>x+f-b,0);
+  const serial=S.an.reduce((x,a)=>x+a.steps.reduce((y,s)=>y+(+s.m||0),0),0)+S.eqs.filter(e=>used.has(e.id)).reduce((x,e)=>x+(+e.warm||0),0);
+  return{t0,items,busy,end,span:end-t0,work,serial};
+}
+
+/* ---------- vista Planificar ---------- */
+function renderPlan(){
+  $('t0').value=S.start;
+  $('eqs').innerHTML=S.eqs.map((e,ei)=>`<div class="eqrow" data-e="${ei}"><input data-f="name" value="${esc(e.name)}" aria-label="Nombre del equipo">
+    <div class="stp"><button data-act="wm" aria-label="Menos">−</button><input data-f="warm" type="number" min="0" inputmode="numeric" value="${+e.warm||0}" aria-label="Minutos de calentamiento"><span>min</span><button data-act="wp" aria-label="Más">+</button></div>
+    <button class="ib" data-act="dele" aria-label="Borrar equipo">✕</button></div>`).join('')||'<p class="hint">Sin equipos. Añade uno si algún paso usa una máquina.</p>';
+  $('anal').innerHTML=S.an.map((a,ai)=>{const tot=a.steps.reduce((x,s)=>x+(+s.m||0),0),op=!closed.has(a.id);return `<div class="card" data-a="${ai}">
+   <div class="ch"><span class="sw" style="background:${COLORS[ai%COLORS.length]}"></span><input data-f="name" value="${esc(a.name)}" aria-label="Nombre del análisis"><span class="tot">${dur(tot)}</span>
+   <button class="ib" data-act="up" aria-label="Subir prioridad" ${ai?'':'disabled'}>↑</button><button class="ib" data-act="dup" aria-label="Duplicar análisis">⧉</button><button class="ib" data-act="del" aria-label="Borrar análisis">✕</button><button class="ib" data-act="tog" aria-expanded="${op}" aria-label="Mostrar u ocultar pasos">${op?'▾':'▸'}</button></div>
+   <div class="body" ${op?'':'hidden'}>
+   ${a.steps.map((s,si)=>`<div class="st" data-s="${si}"><span class="num">${si+1}</span><div>
+     <div class="sr"><input data-f="n" value="${esc(s.n)}" aria-label="Nombre del paso">
+       <div class="stp"><button data-act="mm" aria-label="Menos 5 minutos">−</button><input data-f="m" type="number" min="0" inputmode="numeric" value="${+s.m||0}" aria-label="Minutos"><span>min</span><button data-act="mp" aria-label="Más 5 minutos">+</button></div>
+       <button class="ib" data-act="sup" aria-label="Subir paso" ${si?'':'disabled'}>↑</button><button class="ib" data-act="dels" aria-label="Quitar paso">✕</button></div>
+     <div class="chips" role="group" aria-label="Quién">${Object.entries(WHO).map(([k,v])=>`<button class="chip" data-act="who" data-v="${k}" aria-pressed="${s.w===k}">${v}</button>`).join('')}</div>
+     ${needsEq(s.w)?(S.eqs.length?`<div class="chips" role="group" aria-label="Equipo">${S.eqs.map(e=>`<button class="chip eqc" data-act="eq" data-v="${esc(e.id)}" aria-pressed="${s.e===e.id}">${esc(e.name)}</button>`).join('')}</div>${s.e&&eqName(s.e)?'':'<p class="hint" style="color:var(--cr)">Elige qué equipo usa este paso.</p>'}`:'<p class="hint">Añade un equipo arriba para asignarlo.</p>'):''}
+   </div></div>`).join('')}
+   <div class="add"><span class="muted" style="align-self:center;margin-right:4px">Añadir paso:</span>${PRESETS.map((p,pi)=>`<button data-act="adds" data-v="${pi}">+ ${p[0]}</button>`).join('')}</div>
+   </div></div>`}).join('')||'<div class="empty" style="margin-top:14px"><p>No hay análisis todavía.</p></div>';
+  renderMini();
+}
+function renderMini(){const p=plan();$('miniSum').innerHTML=S.an.length?`${S.an.length} análisis · terminas hacia las <b>${fmt(p.end)}</b>`:'Añade tu primer análisis';
+  $('anal').querySelectorAll('.card').forEach((c,ai)=>{const a=S.an[ai];if(a)c.querySelector('.tot').textContent=dur(a.steps.reduce((x,s)=>x+(+s.m||0),0))})}
+
+const change=()=>{save();renderPlan()};
+$('eqs').addEventListener('input',ev=>{const c=ev.target.closest('[data-e]'),f=ev.target.dataset.f;if(!c||!f)return;const e=S.eqs[c.dataset.e];e[f]=f==='warm'?Math.max(0,+ev.target.value||0):ev.target.value;save();renderMini()});
+$('eqs').addEventListener('change',ev=>{if(ev.target.dataset.f==='name')renderPlan()});
+$('eqs').addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const i=+b.closest('[data-e]').dataset.e,e=S.eqs[i];
+  if(b.dataset.act==='wm')e.warm=Math.max(0,(+e.warm||0)-5);
+  if(b.dataset.act==='wp')e.warm=(+e.warm||0)+5;
+  if(b.dataset.act==='dele'){S.eqs.splice(i,1);S.an.forEach(a=>a.steps.forEach(s=>{if(s.e===e.id)s.e=''}))}
+  change()});
+$('anal').addEventListener('input',ev=>{const c=ev.target.closest('[data-a]'),f=ev.target.dataset.f;if(!c||!f)return;const a=S.an[c.dataset.a],r=ev.target.closest('[data-s]');
+  if(r){const s=a.steps[r.dataset.s];s[f]=f==='m'?Math.max(0,+ev.target.value||0):ev.target.value}else a[f]=ev.target.value;save();renderMini()});
+$('anal').addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const ai=+b.closest('[data-a]').dataset.a,a=S.an[ai],r=b.closest('[data-s]'),si=r?+r.dataset.s:-1,s=r?a.steps[si]:null,v=b.dataset.v;
+  ({up:()=>{if(ai>0)[S.an[ai-1],S.an[ai]]=[S.an[ai],S.an[ai-1]]},
+    dup:()=>{const n=JSON.parse(JSON.stringify(a));n.id=uid();const m=a.name.match(/^(.*?)(\d+)$/);n.name=m?m[1]+(+m[2]+1):a.name+' 2';S.an.splice(ai+1,0,n)},
+    del:()=>S.an.splice(ai,1),
+    tog:()=>closed.has(a.id)?closed.delete(a.id):closed.add(a.id),
+    mm:()=>s.m=Math.max(0,(+s.m||0)-5),mp:()=>s.m=(+s.m||0)+5,
+    sup:()=>{if(si>0)[a.steps[si-1],a.steps[si]]=[a.steps[si],a.steps[si-1]]},
+    dels:()=>a.steps.splice(si,1),
+    who:()=>{s.w=v;if(needsEq(v)&&!eqName(s.e)&&S.eqs.length===1)s.e=S.eqs[0].id},
+    eq:()=>s.e=v,
+    adds:()=>{const p=PRESETS[v];a.steps.push({n:p[1],m:p[2],w:p[3],e:needsEq(p[3])&&S.eqs.length===1?S.eqs[0].id:''})}})[b.dataset.act]();
+  change()});
+$('addA').onclick=()=>{S.an.push({id:uid(),name:'Análisis '+(S.an.length+1),steps:[{n:'Preparar muestra',m:20,w:'yo',e:''}]});change();
+  const cards=$('anal').querySelectorAll('.card');const last=cards[cards.length-1];last&&last.scrollIntoView({behavior:'smooth',block:'center'});last&&last.querySelector('input').select()};
+$('addE').onclick=()=>{S.eqs.push({id:uid(),name:'Equipo '+(S.eqs.length+1),warm:15});change()};
+$('reset').onclick=()=>{S=sample();change()};
+$('t0').addEventListener('change',e=>{S.start=e.target.value||'08:00';save();renderMini()});
+$('nowBtn').onclick=()=>{const d=new Date();S.start=fmt(d.getHours()*60+d.getMinutes());change()};
+
+/* ---------- vista Resultados ---------- */
+let lastAgenda='';
+function renderRes(){
+  const P=plan(),{t0,items,busy,end,span,work,serial}=P,has=items.some(i=>i.a);
+  $('resBody').hidden=!has;$('resEmpty').hidden=has;
+  $('resSub').textContent=has?`${S.an.length} análisis · de ${fmt(t0)} a ${fmt(end)}`:'';
+  if(!has)return;
+  $('figs').innerHTML=[[fmt(end),'hora de fin'],[dur(span),'duración total'],[dur(Math.max(0,span-work)),'tiempo libre tuyo'],[dur(Math.max(0,serial-span)),'ahorrado frente a hacerlo en serie']].map(([b,s])=>`<div class="fg"><b>${b}</b><span>${s}</span></div>`).join('');
+  const d=new Date(),nowM=d.getHours()*60+d.getMinutes();
+  const mine=items.filter(i=>!i.dup&&(i.w==='yo'||i.w==='ambos'));
+  const cur=mine.find(i=>nowM>=i.s&&nowM<i.f),next=mine.find(i=>i.s>=nowM&&i!==cur);
+  const lbl=i=>esc((i.a?i.a.name+': ':'')+i.n);
+  $('nowc').innerHTML=nowM<t0||nowM>end?`<div class="nc"><small>${nowM<t0?'Antes de empezar':'Jornada terminada'}</small><b>${nowM<t0?'Primero: '+(items[0]?lbl(items[0]):''):'Todo hecho'}</b><span class="muted">${nowM<t0?'Empiezas a las '+fmt(t0):'Fin a las '+fmt(end)}</span></div><div class="nc"><small>Consejo</small><b>Enciende los equipos al llegar</b><span class="muted">Así el calentamiento corre mientras preparas.</span></div>`
+   :`<div class="nc ${cur?'on':''}"><small>Ahora (${fmt(nowM)})</small><b>${cur?lbl(cur):'Estás libre'}</b><span class="muted">${cur?'hasta las '+fmt(cur.f)+' · quedan '+dur(cur.f-nowM):'Aprovecha para limpiar o anotar'}</span></div><div class="nc"><small>Siguiente para ti</small><b>${next?lbl(next):'Nada más'}</b><span class="muted">${next?'a las '+fmt(next.s)+' · en '+dur(next.s-nowM):'Solo queda esperar a los equipos'}</span></div>`;
+  const lanes=[['me','Tú'],...S.eqs.filter(e=>busy[e.id]&&busy[e.id].length).map(e=>[e.id,e.name])];
+  if(items.some(i=>i.lane==='wait'))lanes.push(['wait','Esperas']);
+  const box=document.querySelector('.gwrap'),W=Math.max(box.clientWidth-130,span*3.4),L=112;
+  const x=m=>(m-t0)/Math.max(span,1)*W,col=i=>i.a?COLORS[i.ai%COLORS.length]:'';
+  let ticks='';const stp=span>480?60:30;
+  for(let m=Math.ceil(t0/stp)*stp;m<=end;m+=stp)ticks+=`<div class="tick" style="left:${L+x(m)}px">${fmt(m)}</div>`;
+  const nowL=nowM>=t0&&nowM<=end?`<div class="nowl" style="left:${L+x(nowM)}px"></div>`:'';
+  $('gantt').innerHTML=ticks+nowL+lanes.map(([id,nm])=>`<div class="lane"><span>${esc(nm)}</span><div class="track" style="width:${W}px">${items.filter(i=>i.lane===id).map(i=>`<div class="blk ${i.w==='espera'?'w':''} ${i.a?'':'h'}" style="left:${x(i.s)}px;width:${Math.max(4,x(i.f)-x(i.s)-2)}px;background:${col(i)};${i.w==='espera'?'border-color:'+col(i):''}" title="${esc((i.a?i.a.name+' · ':'')+i.n+' '+fmt(i.s)+'–'+fmt(i.f))}">${esc(i.a?i.a.name+' · '+i.n:i.n)}</div>`).join('')}</div></div>`).join('');
+  $('legend').innerHTML=S.an.map((a,i)=>`<span><i style="background:${COLORS[i%COLORS.length]}"></i>${esc(a.name)}</span>`).join('')+'<span><i style="background:var(--mut)"></i>Calentamiento</span><span><i style="border:1.5px dashed var(--mut)"></i>Espera</span>';
+  // agenda con huecos libres
+  let list=items.filter(i=>!i.dup&&(view==='all'||i.w==='yo'||i.w==='ambos'||!i.a));
+  if(view==='me'){const out=[];let t=t0;for(const i of list){if(i.a&&i.s>t+1)out.push({free:1,s:t,f:i.s});out.push(i);if(i.a)t=Math.max(t,i.f)}if(end>t+1)out.push({free:1,s:t,f:end,last:1});list=out}
+  const txt=[];
+  $('agenda').innerHTML=list.map(i=>{
+    if(i.free){txt.push(`${fmt(i.s)}-${fmt(i.f)}  ${i.last?'Esperar a que terminen los equipos':'Libre'}`);return `<li class="free"><time>${fmt(i.s)}–${fmt(i.f)}</time><div>${i.last?'Esperar a que terminen los equipos':'Libre'} · ${dur(i.f-i.s)}</div></li>`}
+    const who=!i.a?`Enciende el ${esc(i.eq)}; se calienta solo`:i.w==='yo'?'Te ocupa a ti':i.w==='ambos'?'Tú en el '+esc(i.eq):i.w==='eq'?esc(i.eq)+' trabajando solo · estás libre':'Espera · estás libre';
+    txt.push(`${fmt(i.s)}-${fmt(i.f)}  ${i.a?i.a.name+': ':''}${i.n}${i.eq&&i.a?' ('+i.eq+')':''}`);
+    return `<li class="${nowM>=i.s&&nowM<i.f?'cur':''}"><time>${fmt(i.s)}–${fmt(i.f)}</time><div><div class="${i.w==='yo'||i.w==='ambos'?'me':''}"><span class="dot" style="background:${i.a?col(i):'var(--mut)'}"></span>${lbl(i)} <span class="muted">(${dur(i.f-i.s)})</span></div><div class="who">${who}</div></div></li>`}).join('');
+  lastAgenda='Jornada de laboratorio\n'+txt.join('\n');
+}
+const setF=v=>{view=v;$('fMe').setAttribute('aria-current',v==='me'?'page':'false');$('fAll').setAttribute('aria-current',v==='all'?'page':'false');renderRes()};
+$('fMe').onclick=()=>setF('me');$('fAll').onclick=()=>setF('all');
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(lastAgenda);$('copyMsg').textContent='Agenda copiada.'}catch(e){$('copyMsg').textContent='No se pudo copiar desde aquí.'}};
+
+/* ---------- navegación ---------- */
+function route(){const r=location.hash==='#resultados';$('vPlan').hidden=r;$('vRes').hidden=!r;
+  $('nPlan').setAttribute('aria-current',r?'false':'page');$('nRes').setAttribute('aria-current',r?'page':'false');
+  if(r)renderRes();else renderPlan();scrollTo(0,0)}
+addEventListener('hashchange',route);
+const ro=new ResizeObserver(()=>{if(!$('vRes').hidden)renderRes()});ro.observe(document.querySelector('.gwrap'));
+setInterval(()=>{if(!$('vRes').hidden)renderRes()},60000);
+route();
+/* ---------- PWA y estadísticas para el admin ---------- */
+if(location.protocol.startsWith('http')){
+  fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'view',path:'/',device:/Mobi/.test(navigator.userAgent)?'mobile':'desktop'})}).catch(()=>{});
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
+}
+</script>
+</body>
+</html>

@@ -6,10 +6,11 @@
     "apps/admin",
     "apps/poster-xerez",
     "apps/vuelabarato",
+    "apps/jornada-lab",
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n goalvision,admin,poster,vuelos -c green,cyan,yellow,magenta \"npm run dev -w @mis-apps/goalvision\" \"npm run dev -w @mis-apps/admin\" \"npm run dev -w @mis-apps/poster-xerez\" \"npm run dev -w @mis-apps/vuelabarato\"",
+    "dev": "concurrently -n goalvision,admin,poster,vuelos,lab -c green,cyan,yellow,magenta,blue \"npm run dev -w @mis-apps/goalvision\" \"npm run dev -w @mis-apps/admin\" \"npm run dev -w @mis-apps/poster-xerez\" \"npm run dev -w @mis-apps/vuelabarato\" \"npm run dev -w @mis-apps/jornada-lab\"",
     "build": "npm run build --workspaces --if-present"
   },
   "devDependencies": {

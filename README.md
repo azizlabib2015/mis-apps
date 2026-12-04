@@ -11,6 +11,7 @@ mis-apps/
 │  ├─ onda-player/  → reproductor IPTV (app Expo para Android/iOS) + versión web con pasarela a los proveedores
 │  ├─ vuelabarato/  → buscador de vuelos baratos (PWA) con IA, Sorpréndeme y Ruta Pilla (Travelpayouts + Gemini gratis)
 │  ├─ vuelabarato-ios/ → la misma app en nativo (SwiftUI) para instalar desde Xcode
+│  ├─ jornada-lab/  → Jornada de laboratorio: planifica los análisis del día y aprovecha las esperas de los equipos (PWA)
 │  └─ admin/        → dashboard (PWA) con visitas, personas, partidos más vistos, países, horas y on/off por app
 └─ packages/
    └─ db/           → esquema D1 compartido + tracking (las tablas se crean solas)
@@ -26,6 +27,7 @@ npm run dev
 - Admin → http://localhost:8788
 - Póster Studio → http://localhost:8789
 - VuelaBarato → http://localhost:8790
+- Jornada de laboratorio → http://localhost:8791
 
 Los dos usan la misma D1 local (`.wrangler/state`), así que lo que haces en GoalVision aparece en el admin.
 
@@ -40,6 +42,7 @@ Se configura una vez por app en **Cloudflare → Workers & Pages → Create → 
 | poster-xerez | `apps/poster-xerez` | `npm install && npm run build` | `npx wrangler deploy` |
 | onda-player | `apps/onda-player` | `npm install && npm run build` | `npx wrangler deploy` |
 | vuelabarato | `apps/vuelabarato` | `npm install && npm run build` | `npx wrangler deploy` |
+| jornada-lab | `apps/jornada-lab` | `npm install && npm run build` | `npx wrangler deploy` |
 
 A partir de ahí: `git push` a `main` → producción; otras ramas → URL de vista previa.
 

@@ -1,0 +1,14 @@
+{
+  "name": "@mis-apps/jornada-lab",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node --check worker/index.js",
+    "dev": "wrangler dev --port 8791 --inspector-port 9233 --persist-to ../../.wrangler/state",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

@@ -31,6 +31,7 @@ export const DEFAULT_APPS = [
   { id: 'poster-xerez', name: 'Póster Studio Azulino', description: 'Pósters de partido de Rubén Cabeza · Xerez DFC' },
   { id: 'onda-player', name: 'Onda Player', description: 'Reproductor de listas IPTV (M3U y Xtream) · versión web' },
   { id: 'vuelabarato', name: 'VuelaBarato', description: 'Vuelos baratos con IA, Sorpréndeme y Ruta Pilla' },
+  { id: 'jornada-lab', name: 'Jornada de laboratorio', description: 'Planifica los análisis del día y aprovecha las esperas de los equipos' },
 ];
 
 let ready = null;
