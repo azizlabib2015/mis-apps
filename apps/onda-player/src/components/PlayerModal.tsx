@@ -60,6 +60,8 @@ function Body({ list, index, onIndexChange, onClose, bottomOffset, shared }: Pro
   const many = list.length > 1;
   const ext = extOf(channel.url);
   const unsupported = !vlcAvailable && Platform.OS !== 'web' && !!ext && VLC_FIRST.includes(ext);
+  // El proveedor rechaza la conexión desde la web (suele atar cada emisión a la IP de quien la pide).
+  const blockedOnWeb = Platform.OS === 'web' && /HTTP (401|403|407)/.test(failure ?? '');
   // Películas y episodios se reanudan donde se dejaron.
   const [startAt] = useState(() => (vod ? positionOf(channel.url) : 0));
 
@@ -184,7 +186,9 @@ function Body({ list, index, onIndexChange, onClose, bottomOffset, shared }: Pro
               <>
                 <Text style={styles.errorTitle}>Este {NOUN[channel.kind]} no se puede reproducir</Text>
                 <Text style={styles.errorText}>
-                  {unsupported
+                  {blockedOnWeb
+                    ? 'Tu proveedor no permite ver este canal desde la versión web. Usa la app instalada en el móvil.'
+                    : unsupported
                     ? `El formato .${ext} necesita el reproductor VLC, que solo funciona en la app compilada (no en Expo Go).`
                     : 'Puede estar caído o usar un formato no compatible.'}
                 </Text>
