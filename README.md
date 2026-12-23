@@ -12,6 +12,7 @@ mis-apps/
 │  ├─ vuelabarato/  → buscador de vuelos baratos (PWA) con IA, Sorpréndeme y Ruta Pilla (Travelpayouts + Gemini gratis)
 │  ├─ vuelabarato-ios/ → la misma app en nativo (SwiftUI) para instalar desde Xcode
 │  ├─ jornada-lab/  → Jornada de laboratorio: planifica los análisis del día y aprovecha las esperas de los equipos (PWA)
+│  ├─ web-novo/     → propuesta de web 3D para NOVO Apartahotel & Restaurante (Vite, se despliega en Vercel)
 │  └─ admin/        → dashboard (PWA) con visitas, personas, partidos más vistos, países, horas y on/off por app
 └─ packages/
    └─ db/           → esquema D1 compartido + tracking (las tablas se crean solas)
